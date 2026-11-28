@@ -1,6 +1,6 @@
 // Loads a character's manifest + strips and turns them into ready-to-play animation objects.
 // To swap art, replace the PNG strips / manifest in assets/characters/<name>/ - no code changes needed.
-import { CONFIG } from './config.js?v=202611282249';
+import { CONFIG } from './config.js?v=202611290044';
 
 // Release stamp, taken from this module's own URL (?v=...): every release uses new URLs so browsers never serve stale files.
 export const VERSION = new URL(import.meta.url).searchParams.get('v') || 'dev';
@@ -35,7 +35,7 @@ export async function loadCharacter(baseUrl, id = 'zee') {
     }
     anims[name] = {
       name, img: images[a.strip], cols: manifest.strips[a.strip].cols || 99999, from: a.from, frames, fps: a.fps, loop: !!a.loop,
-      loopFrom: a.loopFrom || 0, active, iframes: a.iframes || [], release: a.release || [], pingpong: !!a.pingpong,
+      loopFrom: a.loopFrom || 0, steps: a.steps || 1, active, iframes: a.iframes || [], release: a.release || [], pingpong: !!a.pingpong,
       starts, duration: starts[frames],
     };
   }

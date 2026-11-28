@@ -1,14 +1,15 @@
 // Game shell: loads Zee, runs the loop, draws the placeholder office + HUD, wires pause / touch UI.
-import { CONFIG } from './config.js?v=202611282249';
-import { loadCharacter, VERSION, LOOK, setLight } from './assets.js?v=202611282249';
-import { Input } from './input.js?v=202611282249';
-import { Zee } from './zee.js?v=202611282249';
-import { Game } from './game.js?v=202611282249';
-import { ENEMY_IDS } from './enemy.js?v=202611282249';
-import { drawHud as drawArcadeHud } from './hud.js?v=202611282249';
-import { Level, qualityDepartment } from './level.js?v=202611282249';
-import { Camera } from './camera.js?v=202611282249';
-import { unlock } from './sfx.js?v=202611282249';
+import { CONFIG } from './config.js?v=202611290044';
+import { loadCharacter, VERSION, LOOK, setLight } from './assets.js?v=202611290044';
+import { Input } from './input.js?v=202611290044';
+import { Zee } from './zee.js?v=202611290044';
+import { Game } from './game.js?v=202611290044';
+import { ENEMY_IDS } from './enemy.js?v=202611290044';
+import { drawHud as drawArcadeHud } from './hud.js?v=202611290044';
+import { Level, qualityDepartment } from './level.js?v=202611290044';
+import { Camera } from './camera.js?v=202611290044';
+import { Lab } from './lab.js?v=202611290044';
+import { unlock } from './sfx.js?v=202611290044';
 
 const { w: W, h: H } = CONFIG.view;
 const canvas = document.getElementById('game');
@@ -21,7 +22,7 @@ let ppu = 1;                                      // device pixels per WORLD uni
 const $ = (id) => document.getElementById(id);
 const loadedEnemyChars = [];
 const input = new Input(document);
-let character, zee, game;
+let character, zee, game, lab;
 const enemyChars = new Map();                     // id -> Promise<character>, loaded on demand (and preloaded in the background)
 let paused = false;
 let last = performance.now();
@@ -157,13 +158,15 @@ function frame(now) {
   const actions = input.queue;
   if (actions.includes('pause')) { input.queue = actions.filter((a) => a !== 'pause'); setPaused(!paused); }
   if (paused) { input.consume(); acc = 0; }
+  else if (lab && lab.active) { lab.update(dt); acc = 0; }          // test mode: the fight is frozen, the lab drives one character
   else {
     acc += dt;
     while (acc >= STEP) { game.snapshot(); game.update(STEP, input); acc -= STEP; }
   }
-  const a = paused ? 1 : acc / STEP;
-  const zx = zee.px !== undefined ? zee.px + (zee.x - zee.px) * a : zee.x;      // Zee's smoothed position this frame
-  camera.update(zx, zee.face, dt, level.width, ppu);
+  const testing = !!(lab && lab.active);
+  const a = paused || testing ? 1 : acc / STEP;
+  const zx = testing ? lab.focusX : zee.px !== undefined ? zee.px + (zee.x - zee.px) * a : zee.x;      // Zee's smoothed position this frame
+  camera.update(zx, testing ? lab.face : zee.face, dt, level.width, ppu);
   setLight(level.roomAt(zx).light, dt);                                          // each room has its own light for the characters
   const sx = game.shake > 0 ? (Math.random() - 0.5) * 2 * game.shake : 0, sy = game.shake > 0 ? (Math.random() - 0.5) * 2 * game.shake : 0;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -178,7 +181,7 @@ function frame(now) {
   level.setScale(ppu);
   level.drawBack(ctx, camera.gx, blurLen);
   level.drawAmbient(ctx, now / 1000, camera.gx);
-  game.draw(ctx, a);
+  if (testing) lab.draw(ctx); else game.draw(ctx, a);
   level.drawLight(ctx, now / 1000, camera.gx);
   level.drawFront(ctx, camera.gx, blurLen);
   if (showSolids) {                                                              // B: draw the solid-object boxes (top edge = back, bottom = front)
@@ -193,7 +196,7 @@ function frame(now) {
   if (level.fx.bloom) bloomPass();
   // SCREEN transform: the HUD stays in screen space, so its size never changes with the camera
   ctx.setTransform(k, 0, 0, k, 0, 0);
-  drawHud(); game.drawHud(ctx); updateButtons();
+  if (!testing) { drawHud(); game.drawHud(ctx); updateButtons(); }
   const text = `${zee.state} | ${zee.animName} ${zee.frame + 1}/${zee.anim.frames} | v${VERSION}`;
   if (text !== readoutText) { readoutText = text; $('readout').textContent = text; }
   requestAnimationFrame(frame);
@@ -207,9 +210,14 @@ function frame(now) {
     game = new Game(zee, bounds);
     game.level = level; game.camera = camera;
     setupSpawner();
+    lab = new Lab({ loadChar: enemyChar, zeeChar: character, input, bounds, onExit: () => { input.consume(); } });
+    $('btn-lab').addEventListener('pointerdown', (e) => { e.preventDefault(); lab.enter(); });
+    window.__lab = lab;
     await level.ready;                                  // the room art has loaded
     $('loading').remove();
     requestAnimationFrame((t) => { last = t; frame(t); });
+    const test = new URLSearchParams(location.search).get('test');     // ?test=navy opens test mode straight away
+    if (test !== null) lab.enter(ENEMY_IDS.includes(test) ? test : 'zee');
     window.__zee = zee; window.__input = input; window.__game = game; window.__level = level; window.__camera = camera;     // handy for debugging in the console
   } catch (err) {
     $('loading').textContent = 'Could not load assets: ' + err.message + ' (run through a local web server)';
