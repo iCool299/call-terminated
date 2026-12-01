@@ -1,7 +1,7 @@
 // Zee: the player character. A small state machine driven by input actions.
 // Movement, combat timing, and animation selection live here; art comes from the manifest (assets.js).
-import { CONFIG } from './config.js?v=202611290044';
-import { frameAt, drawAnim, drawShadow, LOOK } from './assets.js?v=202611290044';
+import { CONFIG } from './config.js?v=202612020022';
+import { frameAt, drawAnim, drawShadow, LOOK } from './assets.js?v=202612020022';
 
 const C = CONFIG.zee;
 // Front and back sheets are drawn as seen by the camera, so they are never mirrored (her badge and hand stay on the correct side).
@@ -20,7 +20,7 @@ const TRAIL_LAGS = [2, 4, 6];            // history samples (60 per second) used
 const TRAIL_ALPHA = [0.2, 0.11, 0.05];
 const SMEAR_TIME = 0.07;                 // seconds the previous frame lingers as a smear on swings / rolls
 const SMEAR_STATES = new Set(['attack', 'dodge']);
-const SIDE_ONLY = new Set(['hurt', 'down', 'getup', 'held', 'thrown', 'interact', 'victory', 'defeat']);
+const SIDE_ONLY = new Set(['down', 'getup', 'held', 'thrown', 'defeat']);     // hurt, interact and victory have front / back drawings (see _pick)
 const XFADE_TIME = 0.12;                 // switching animation: the last pose fades out under the new one, so the change never pops
 
 export class Zee {
@@ -110,6 +110,9 @@ export class Zee {
   // The version of an animation for the way she is turned ('side', 'front' = facing the camera, 'back' = facing away).
   // Falls back to the side version while a front / back sheet doesn't exist yet.
   _dir(base) { const n = base + '_' + this.view; return this.view !== 'side' && this.anims[n] ? n : base; }
+
+  // for moves that exist in some views only (hurt, interact, victory): the drawing for the way she is turned, or turn her side-on when there is none
+  _pick(base) { const n = this._dir(base); if (n === base) this.view = 'side'; return n; }
 
   // the current animation without its _front / _back ending (the name the combat rules use)
   get move() { return this.animName.replace(/_(front|back)$/, ''); }
@@ -212,7 +215,7 @@ export class Zee {
     if (a === 'dev_hurt') this.takeHit(10, -this.face);
     if (a === 'dev_knockdown') this._knockdown(-this.face);
     if (a === 'dev_defeat') { this.hp = 0; this._knockdown(-this.face, true); }
-    if (a === 'dev_victory') this._enter('victory', 'victory');
+    if (a === 'dev_victory') this._enter('victory', this._pick('victory'));
     if (a === 'dev_revive') { this.hp = C.maxHp; this.z = 0; this.vz = 0; this._enter('idle'); }
   }
 
@@ -224,7 +227,7 @@ export class Zee {
     this.vx = dir * 90;
     if (this.hp <= 0) { this._knockdown(dir, true); return true; }
     this.z = 0; this.vz = 0;
-    this._enter('hurt', 'hurt');
+    this._enter('hurt', this._pick('hurt'));
     return true;
   }
 
@@ -242,7 +245,7 @@ export class Zee {
       if (act === 'light') return this._startAttack('punch_1', a);
       if (act === 'special' && this.cd.special <= 0) { this.cd.special = C.specialCooldown; this.view = 'side'; return this._startAttack('special', { x: a.x, y: 0 }); }
       if (act === 'dodge' && this.cd.dodge <= 0) return this._startDodge(a);
-      if (act === 'interact') return this._enter('interact', 'interact');
+      if (act === 'interact') return this._enter('interact', this._pick('interact'));
     }
     if (input.moving) {
       const running = input.run;

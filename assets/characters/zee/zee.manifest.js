@@ -181,7 +181,32 @@
                                        "file":  "zee_idlemk_back.png",
                                        "frames":  16,
                                        "cols":  8
-                                   }
+                                   },
+                   "hurt_front":  {
+                                      "file":  "zee_hurt_front.png",
+                                      "frames":  6,
+                                      "cols":  6
+                                  },
+                   "hurt_back":  {
+                                     "file":  "zee_hurt_back.png",
+                                     "frames":  6,
+                                     "cols":  6
+                                 },
+                   "victory_front":  {
+                                         "file":  "zee_victory_front.png",
+                                         "frames":  12,
+                                         "cols":  8
+                                     },
+                   "interact_front":  {
+                                          "file":  "zee_interact_front.png",
+                                          "frames":  8,
+                                          "cols":  8
+                                      },
+                   "interact_back":  {
+                                         "file":  "zee_interact_back.png",
+                                         "frames":  8,
+                                         "cols":  8
+                                     }
                },
     "animations":  {
                        "idle":  {
@@ -634,6 +659,42 @@
                                                           7,
                                                           8
                                                       ]
-                                      }
+                                      },
+                       "hurt_front":  {
+                                          "strip":  "hurt_front",
+                                          "from":  0,
+                                          "to":  5,
+                                          "fps":  18,
+                                          "loop":  false
+                                      },
+                       "hurt_back":  {
+                                         "strip":  "hurt_back",
+                                         "from":  0,
+                                         "to":  5,
+                                         "fps":  18,
+                                         "loop":  false
+                                     },
+                       "victory_front":  {
+                                             "strip":  "victory_front",
+                                             "from":  0,
+                                             "to":  11,
+                                             "fps":  10,
+                                             "loop":  true,
+                                             "loopFrom":  6
+                                         },
+                       "interact_front":  {
+                                              "strip":  "interact_front",
+                                              "from":  0,
+                                              "to":  7,
+                                              "fps":  14,
+                                              "loop":  false
+                                          },
+                       "interact_back":  {
+                                             "strip":  "interact_back",
+                                             "from":  0,
+                                             "to":  7,
+                                             "fps":  14,
+                                             "loop":  false
+                                         }
                    }
 };
