@@ -1,4 +1,6 @@
-﻿# v2 (more frames) sheets. Cfg name file frames rows standH.
+﻿# NOTE: Zee's six walk / run strips (walk, run, walk_front, run_front, walk_back, run_back) are built by tools\build-zee-gait.ps1 from sprites\reference\gait (the old raw sheets for them are gone),
+# and the hurt / victory / interact front + back strips by tools\build-zee-extra.ps1. Do NOT run build-zee.ps1 for the whole set: it would not rebuild them.
+# v2 (more frames) sheets. Cfg name file frames rows standH.
 # StandH = Zee's standing height in source pixels for that sheet. Measured, not eyeballed: each sheet is scaled halfway between matching her HEAD size
 # and matching her BODY length (face-to-feet, allowing for the pose: a run is lower than a stand). The generator drew some sheets with a
 # bigger head for the body, so matching only one of them made her shrink or grow; halfway keeps both changes small and smooth.
@@ -42,3 +44,4 @@ $sheets += (Cfg 'dodge_back' 'dodge_back_v1.png' 12 3 ([double]$views.'dodge_bac
 
 $sheets += (Cfg 'idlemk_front' 'idlemk_front_v3.png' 16 4 -1)
 $sheets += (Cfg 'idlemk_back' 'idlemk_back_v4.png' 16 4 -1)
+

@@ -1,10 +1,10 @@
 // TEST MODE (the animation lab): control any character and watch every animation, drawn by the same code the game uses.
 // Walk with WASD / arrows (hold Shift to run); J punch, K kick; or press any animation button. Nothing here changes the fight.
 //   . and ,   step one frame forward / back (pauses)      F  flip left / right      G  size guide on / off
-import { CONFIG } from './config.js?v=202612020022';
-import { frameAt } from './assets.js?v=202612020022';
-import { Enemy, ENEMY_IDS } from './enemy.js?v=202612020022';
-import { Zee } from './zee.js?v=202612020022';
+import { CONFIG } from './config.js?v=202612031357';
+import { frameAt } from './assets.js?v=202612031357';
+import { Enemy, ENEMY_IDS } from './enemy.js?v=202612031357';
+import { Zee } from './zee.js?v=202612031357';
 
 const NAMES = { zee: 'Zee', navy: 'Navy', polo: 'Polo', plum: 'Plum', cream: 'Cream', fighter: 'Fighter', gangly: 'Gangly', sporty: 'Sporty', curvy: 'Curvy' };
 const VIEWS = ['side', 'front', 'back'];

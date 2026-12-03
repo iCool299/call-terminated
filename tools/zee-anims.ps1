@@ -4,7 +4,7 @@ $anims = @(
     @{ name='idle';        strip='idlemk';      from=0; to=3;  fps=5;  loop=$true },
     @{ name='idle_makeup'; strip='idlemk';      from=4; to=15; fps=6.5; loop=$false },
     @{ name='walk';        strip='walk';        from=0; to=11; fps=12; loop=$true },
-    @{ name='run';         strip='run';         from=0; to=11; fps=22; loop=$true },
+    @{ name='run';         strip='run';         from=0; to=11; fps=17; loop=$true },
     @{ name='jump_start';  strip='jump';        from=0; to=2;  fps=30; loop=$false },
     @{ name='jump_rise';   strip='jump';        from=3; to=5;  fps=15; loop=$false },
     @{ name='jump_fall';   strip='jump';        from=6; to=8;  fps=15; loop=$false },
@@ -34,3 +34,4 @@ foreach ($v in 'front','back') {
         if ($turn -contains $x.name) { $c = $x.Clone(); $c.name = "$($x.name)_$v"; $c.strip = "$($x.strip)_$v"; $anims += $c }
     }
 }
+

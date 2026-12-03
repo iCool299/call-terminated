@@ -234,7 +234,7 @@
                                    "strip":  "run",
                                    "from":  0,
                                    "to":  11,
-                                   "fps":  22,
+                                   "fps":  17,
                                    "loop":  true
                                },
                        "jump_start":  {
@@ -451,7 +451,7 @@
                                          "strip":  "run_front",
                                          "from":  0,
                                          "to":  11,
-                                         "fps":  22,
+                                         "fps":  17,
                                          "loop":  true
                                      },
                        "jump_start_front":  {
@@ -568,7 +568,7 @@
                                         "strip":  "run_back",
                                         "from":  0,
                                         "to":  11,
-                                        "fps":  22,
+                                        "fps":  17,
                                         "loop":  true
                                     },
                        "jump_start_back":  {
