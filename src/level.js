@@ -1,6 +1,6 @@
 // Level = rooms laid out end to end in one continuous world, drawn through separate parallax layers.
 //
-// WORLD SCALE: 1 world unit = 1 layer pixel. Zee is ~132 units tall. The visible window is 900 x 506 units.
+// WORLD SCALE: 1 world unit = 1 layer pixel. a person is ~132 units tall. The visible window is 900 x 506 units.
 // Vertical layout of the 506-unit-tall world:
 //   Y   0 - 205   upper architecture (ceiling, tall windows)
 //   Y 205 - 325   background office furniture, doors, wall details (the wall's base line is Y 325)
@@ -17,11 +17,11 @@
 //   { src, scale, x, y, smooth }: scale = world units per image pixel, x / y = where its top-left corner goes in the
 //   room (world units, y may be negative to crop the top), smooth = true for painted art, false for crisp pixel art.
 //   Image art is kept at its own pixel density (never resampled while it is baked into the layer).
-//   light: { rim, rimAlpha, rimPx, lightX, lightY, wash, washAlpha, feet } = how Zee and the enemies are lit in this room
+//   light: { rim, rimAlpha, rimPx, lightX, lightY, wash, washAlpha, feet } = how characters would be lit in this room
 //   (rim / wash are [r,g,b]); the game eases from one room's light to the next (see setLight in assets.js).
 //   doorRight is the door to the NEXT room: while it is locked the player cannot pass it; no door (or unlocked) = open.
-import { CONFIG } from './config.js?v=202612031357';
-import { VERSION } from './assets.js?v=202612031357';
+import { CONFIG } from './config.js?v=202612031431';
+import { VERSION } from './assets.js?v=202612031431';
 
 const C = CONFIG.camera, F = CONFIG.floor;
 export const LAYER_H = 507;                       // layer height in pixels (the view shows 506.25)
@@ -350,7 +350,7 @@ function archArt(ctx, w, h) {
   for (let x = 0; x < w; x += 90) { ctx.beginPath(); ctx.moveTo(x + 0.5, F.top); ctx.lineTo(x + 0.5, h); ctx.stroke(); }
 }
 
-function door(ctx, x, locked) {                    // 74 x 150 units: taller than Zee (132), so it reaches above the 205 line
+function door(ctx, x, locked) {                    // 74 x 150 units: taller than a person (132), so it reaches above the 205 line
   ctx.fillStyle = '#7a5a46'; ctx.fillRect(x - 6, BASE - 156, 86, 156);
   ctx.fillStyle = locked ? '#e0707a' : '#4fc3d9'; ctx.fillRect(x, BASE - 150, 74, 150);
   ctx.fillStyle = '#bfeef7'; ctx.fillRect(x + 14, BASE - 128, 46, 58);
@@ -358,7 +358,7 @@ function door(ctx, x, locked) {                    // 74 x 150 units: taller tha
   ctx.fillStyle = '#1f9d55'; ctx.fillRect(x + 12, BASE - 176, 50, 13);
   ctx.fillStyle = '#ffffff'; ctx.font = 'bold 10px Arial, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('EXIT', x + 37, BASE - 166);
 }
-function desk(ctx, x) {                            // 140 wide, 56 tall (about 0.45 of Zee's height)
+function desk(ctx, x) {                            // 140 wide, 56 tall (about 0.45 of a person's height)
   ctx.fillStyle = '#8fb8ff'; ctx.fillRect(x - 8, BASE - 96, 6, 96);                                  // cubicle partition
   ctx.fillStyle = '#d9a066'; ctx.fillRect(x + 6, BASE - 48, 128, 48);
   ctx.fillStyle = '#b8824a'; ctx.fillRect(x + 66, BASE - 46, 2, 44);
@@ -398,12 +398,12 @@ export function tempRoom(id, name, width) {
 }
 
 // R01 Quality Department: final art, a single 2000 x 667 px image (assets/levels/r01_quality_department.webp).
-// SCALE: 0.78 world units per image pixel, so furniture is at real size next to Zee (132 units = 169 image px): desk ~ 60 units,
+// SCALE: 0.78 world units per image pixel, so furniture is at real size next to a person (132 units = 169 image px): desk ~ 60 units,
 // chair back ~ 78, filing cabinet ~ 100. The room is 2000 * 0.78 = 1560 units wide. y puts the image's bottom edge on the bottom of
 // the view (Y 506.25), which crops the top ~18 px (the very top of the ceiling) and puts the wall / floor line (image y ~484)
 // at Y ~364 and the furniture feet (image y ~491) at Y ~369, which is where CONFIG.floor.top (366) comes from.
 // The window view, furniture and the door are painted into this one image, so for now it is one layer (no parallax in the windows).
-// TWO DOORS (painted in, both shrunk to a real 0.9 x 2.1 m door, 96 x 215 px, foot at image y 497 = world Y ~374, 168 tall = 1.27x Zee):
+// TWO DOORS (painted in, both shrunk to a real 0.9 x 2.1 m door, 96 x 215 px, foot at image y 497 = world Y ~374, 168 tall = 1.27x a person):
 //   right door: frame x 1840-1935 in the image = world x 1435-1509; left door: frame x 50-145 = world x 39-113. Card readers beside them.
 //   (Which door connects to R02 is decided later; the other is part of the wall for now.)
 const R01_SCALE = 0.78, R01_W = 2000, R01_H = 667;
@@ -426,7 +426,7 @@ export function qualityDepartment() {
       flares: [{ x: 440, y: 98, s: 1 }, { x: 790, y: 92, s: 1.2 }, { x: 960, y: 100, s: 0.8 }],
     },
     // SOLID OBJECTS (room-local world units; measured from the art, press B in the game to see the boxes). Everything stands against the
-    // back wall, so each box covers the object's footprint plus a little depth (y1 = the front edge). h = height: Zee's full jump
+    // back wall, so each box covers the object's footprint plus a little depth (y1 = the front edge). h = height: a person's full jump
     // reaches ~115, so desks, chairs, pots and counters can be jumped over; the pillar, the printer and the tall cabinet cannot.
     obstacles: [
       { name: 'pillar',        x0: 168,  x1: 273,  y1: 392, h: Infinity },

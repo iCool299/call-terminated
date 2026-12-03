@@ -1,6 +1,6 @@
 // Unified input: keyboard on PC/laptop, floating joystick + buttons on touch devices.
 // The game only reads: input.axis (x,y in -1..1), input.run, and input.consume() (one-shot actions).
-import { CONFIG } from './config.js?v=202612031357';
+import { CONFIG } from './config.js?v=202612031431';
 
 export class Input {
   constructor(root = document) {
@@ -43,7 +43,7 @@ export class Input {
     };
     const prevent = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ']);
     // Letters are normalised to lower case: with Shift held the browser reports 'D' on press but 'd' on release
-    // if Shift was let go first, which used to leave a "stuck" key and make Zee keep walking by herself.
+    // if Shift was let go first, which used to leave a "stuck" key and keep the view moving by itself.
     const norm = (k) => (k.length === 1 ? k.toLowerCase() : k);
     addEventListener('keydown', (e) => {
       if (e.target && /input|select|textarea/i.test(e.target.tagName)) return;
@@ -74,7 +74,7 @@ export class Input {
       const dead = 0.18;
       const mag = Math.hypot(dx, dy);
       if (mag < dead) { this.touchAxis = { x: 0, y: 0 }; this.touchRun = false; }
-      else { this.touchAxis = { x: dx, y: dy }; this.touchRun = mag >= CONFIG.zee.runThreshold; }
+      else { this.touchAxis = { x: dx, y: dy }; this.touchRun = mag >= CONFIG.runThreshold; }
       knob.style.transform = `translate(${dx * radius}px, ${dy * radius}px)`;
     };
     zone.addEventListener('pointerdown', (e) => {

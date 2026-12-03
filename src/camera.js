@@ -1,12 +1,13 @@
 // The world camera. The world is drawn through a zoomed-out camera (CONFIG.camera.zoom, about 0.71): 900 x 506 world units
-// are visible and rendered into the 640 x 360 screen. The camera follows Zee horizontally (with a little look-ahead in the
-// direction she faces) and is clamped to the level. It never scrolls vertically: the world is exactly one screen tall.
-import { CONFIG } from './config.js?v=202612031357';
+// are visible and rendered into the 640 x 360 screen. The camera follows a point horizontally (with a little look-ahead in the
+// direction of travel) and is clamped to the level. It never scrolls vertically: the world is exactly one screen tall.
+// (There are no characters for now: the view point is moved by the player's input, see main.js.)
+import { CONFIG } from './config.js?v=202612031431';
 
 export class Camera {
   constructor() { this.x = 0; this.px = 0; this.gx = 0; this.look = 0; this.ready = false; }
 
-  // zx = Zee's (interpolated) x in world units, face = her facing (-1 / 1), dt = frame time (s),
+  // zx = the followed x in world units, face = its direction (-1 / 1), dt = frame time (s),
   // levelW = total level width, ppu = device pixels per world unit
   update(zx, face, dt, levelW, ppu) {
     const C = CONFIG.camera, maxX = Math.max(0, levelW - C.viewW);

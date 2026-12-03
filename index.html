@@ -25,21 +25,6 @@
   button.ui { background:#14121ccc; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 12px; font:inherit; cursor:pointer; }
   button.ui:hover { border-color:var(--accent); }
   #btn-pause { top:calc(8px + env(safe-area-inset-top,0px)); right:calc(8px + var(--safe-r)); position:fixed; z-index:6; width:44px; height:44px; padding:0; font-size:18px; }
-  #btn-spawn { position:fixed; top:calc(8px + env(safe-area-inset-top,0px)); left:50%; transform:translateX(-50%); z-index:6; height:44px; padding:0 18px; font-weight:700; background:#ff8a5c; color:#1a1209; border-color:#ff8a5c; }
-  #btn-spawn:active { transform:translateX(-50%) scale(.96); }
-
-  /* test mode */
-  #btn-lab { position:fixed; top:calc(8px + env(safe-area-inset-top,0px)); right:calc(60px + var(--safe-r)); z-index:6; height:44px; padding:0 14px; }
-  body.lab #btn-lab, body.lab #btn-spawn, body.lab #hints, body.lab #readout, body.lab #btn-pause { display:none; }
-  #lab-panel { position:fixed; left:0; right:0; top:0; z-index:8; background:#14121ce6; border-bottom:1px solid var(--line); padding:6px 10px; max-height:46vh; overflow:auto; font:12px ui-monospace,Consolas,monospace; }
-  #lab-panel[hidden] { display:none; }
-  .lab-row { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-bottom:4px; }
-  .lab-row span { color:var(--mute); width:88px; flex:none; }
-  #lab-panel button.ui { padding:3px 8px; font:12px ui-monospace,Consolas,monospace; }
-  #lab-panel button.ui.sel { background:#ff8a5c; color:#1a1209; border-color:#ff8a5c; }
-  #lab-panel button.ui.noart { opacity:.45; }
-  #lab-panel button.lab-exit { margin-left:auto; }
-  #lab-info { white-space:pre-wrap; color:#ffe08a; }
 
   /* touch controls */
   #touch { display:none; position:fixed; inset:0; z-index:4; pointer-events:none; }
@@ -50,15 +35,6 @@
   #stick.on { opacity:1; background:#ffffff22; }
   #stick-knob { position:absolute; left:50%; top:50%; width:52px; height:52px; margin:-26px 0 0 -26px; border-radius:50%; background:#ffffff55; border:2px solid #ffffffaa; }
   #stick-hint { display:none; position:absolute; left:calc(28px + var(--safe-l)); bottom:calc(30px + var(--safe-b)); width:96px; height:96px; border-radius:50%; border:2px dashed #ffffff30; display:grid; place-items:center; color:#ffffff55; font-size:11px; pointer-events:none; }
-  #pad { position:absolute; right:calc(8px + var(--safe-r)); bottom:calc(6px + var(--safe-b)); width:250px; height:230px; pointer-events:none; }
-  #pad button { position:absolute; border-radius:50%; border:2px solid #ffffff66; background:#22203acc; color:#fff; font:700 12px system-ui; letter-spacing:.04em; pointer-events:auto; touch-action:none; overflow:hidden; }
-  #pad button.down { background:#ff8a5ccc; transform:scale(.94); }
-  #pad button::after { content:""; position:absolute; inset:0; border-radius:50%; background:conic-gradient(#000a var(--cd,0deg), transparent 0); pointer-events:none; }
-  #btn-light  { right:6px;   bottom:6px;   width:92px; height:92px; font-size:15px; }
-  #btn-jump   { right:14px;  bottom:108px; width:70px; height:70px; }
-  #btn-dodge  { right:112px; bottom:22px;  width:70px; height:70px; }
-  #btn-special{ right:110px; bottom:108px; width:70px; height:70px; border-color:#ff8a5c; }
-  #btn-special.cooling { border-color:#ffffff44; }
 
   /* panels */
   #pause-screen { position:fixed; inset:0; z-index:10; background:#0009; display:grid; place-items:center; }
@@ -78,28 +54,20 @@
 <div id="stage"><canvas id="game"></canvas></div>
 
 <div id="readout" class="chip">loading...</div>
-<div id="hints" class="chip">Move <b>WASD</b>/<b>Arrows</b> &middot; Run <b>Shift</b> &middot; Hit <b>J</b> (x3 combo) &middot; Dodge <b>L</b> &middot; Jump <b>I</b> &middot; Special <b>Space</b> &middot; Pause <b>Esc</b></div>
-<button id="btn-spawn" class="ui">+ Spawn enemy</button>
-<button id="btn-lab" class="ui" tabindex="-1">Test mode</button>
+<div id="hints" class="chip">Look around <b>A/D</b> or <b>Arrows</b> &middot; Faster <b>Shift</b> &middot; Pause <b>Esc</b></div>
 <button id="btn-pause" class="ui" aria-label="Pause">&#10074;&#10074;</button>
 
 <div id="touch">
   <div id="stick-zone"></div>
-  <div id="stick-hint">MOVE</div>
+  <div id="stick-hint">LOOK</div>
   <div id="stick"><div id="stick-knob"></div></div>
-  <div id="pad">
-    <button id="btn-light"   data-action="light">HIT</button>
-    <button id="btn-jump"    data-action="jump">JUMP</button>
-    <button id="btn-dodge"   data-action="dodge">DODGE</button>
-    <button id="btn-special" data-action="special">SPECIAL</button>
-  </div>
 </div>
 
 <div id="pause-screen" hidden>
   <div class="card">
     <h2>Paused</h2>
-    <p>Keyboard: WASD / arrows move, Shift run, J hit (tap 3x for the combo), L dodge, I jump, Space special (Printout Barrage, 30 s recharge), Esc pause.</p>
-    <p>Touch: drag on the left to move (push far to run). Buttons on the right: HIT, JUMP, DODGE, SPECIAL.</p>
+    <p>Keyboard: A / D or the arrows move the view along the office, Shift faster, Esc pause.</p>
+    <p>Touch: drag on the left to move the view.</p>
     <button id="resume" class="ui">Resume</button>
   </div>
 </div>
@@ -107,7 +75,7 @@
 <div id="rotate"><div><h2>Rotate your phone</h2><p style="color:var(--mute)">This game plays in landscape.</p></div></div>
 <div id="loading"><div><div class="lt">CALL TERMINATED</div><div class="ls">is loading...</div></div></div>
 
-<script type="module" src="src/main.js?v=202612031357"></script>
+<script type="module" src="src/main.js?v=202612031431"></script>
 </body>
 </html>
 
