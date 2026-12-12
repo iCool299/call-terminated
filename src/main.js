@@ -5,6 +5,7 @@ import { VERSION } from './assets.js?v=202612031431';
 import { Input } from './input.js?v=202612031431';
 import { Level, qualityDepartment } from './level.js?v=202612031431';
 import { Camera } from './camera.js?v=202612031431';
+import { Player } from './player.js?v=202612031431';
 
 const { w: W, h: H } = CONFIG.view;
 const canvas = document.getElementById('game');
@@ -55,7 +56,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) setPa
 // ---------- level + camera ----------
 const level = new Level([qualityDepartment()]);
 const camera = new Camera();
-let viewX = 450, viewFace = 1;                    // the point the camera follows (world units)
+const player = new Player(450, 430);              // Zee: feet position (world units); the camera follows her
 
 // BLOOM: the bright parts of the picture (windows, lights, sun shafts) glow softly. Skipped where the browser has no canvas filters.
 const bloomA = document.createElement('canvas'), bloomB = document.createElement('canvas');
@@ -86,11 +87,10 @@ function frame(now) {
   const actions = input.consume();
   if (actions.includes('pause')) setPaused(!paused);
   if (!paused) {
-    const a = input.axis;
-    if (Math.abs(a.x) > 0.05) { viewX += a.x * CONFIG.scrollSpeed * (input.run ? 2 : 1) * dt; viewFace = a.x > 0 ? 1 : -1; }
-    viewX = Math.max(0, Math.min(level.width, viewX));
+    const b = level.boundsFor(player.x);
+    player.update(dt, input.axis, input.run, { x0: b.minX, x1: b.maxX }, actions.includes('jump'));
   }
-  camera.update(viewX, viewFace, dt, level.width, ppu);
+  camera.update(player.x, player.face, dt, level.width, ppu);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(ppu, 0, 0, ppu, -camera.px, 0);
@@ -101,6 +101,7 @@ function frame(now) {
   level.drawBack(ctx, camera.gx, blurLen);
   level.drawAmbient(ctx, now / 1000, camera.gx);
   level.drawLight(ctx, now / 1000, camera.gx);
+  player.draw(ctx);
   level.drawFront(ctx, camera.gx, blurLen);
   if (showSolids) {
     ctx.save(); ctx.font = '9px sans-serif';
@@ -112,17 +113,17 @@ function frame(now) {
     ctx.restore();
   }
   if (level.fx.bloom) bloomPass();
-  const text = `view x ${Math.round(viewX)} | v${VERSION}`;
+  const text = `zee x ${Math.round(player.x)} y ${Math.round(player.y)} ${player.anim} | v${VERSION}`;
   if (text !== readoutText) { readoutText = text; $('readout').textContent = text; }
   requestAnimationFrame(frame);
 }
 
 (async function boot() {
   try {
-    await level.ready;
+    await Promise.all([level.ready, player.ready]);
     $('loading').remove();
     requestAnimationFrame((t) => { last = t; frame(t); });
-    window.__level = level; window.__camera = camera; window.__input = input;
+    window.__level = level; window.__camera = camera; window.__input = input; window.__player = player;
   } catch (err) {
     $('loading').textContent = 'Could not load assets: ' + err.message + ' (run through a local web server)';
   }

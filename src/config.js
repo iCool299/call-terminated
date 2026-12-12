@@ -15,6 +15,7 @@ export const CONFIG = {
     up:      ['ArrowUp', 'w', 'W'],
     down:    ['ArrowDown', 's', 'S'],
     run:     ['Shift'],
+    jump:    [' '],
     pause:   ['Escape', 'p', 'P'],
   },
 };
