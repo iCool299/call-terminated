@@ -7,7 +7,7 @@
 // feet half apart) so stance -> walk and walk -> stance never pop; walk starts on its contact frame, idle on frame 0.
 // run (tools/run-reference.ps1 -> ChatGPT -> tools/run-cycle.ps1): an 8-frame run cycle drawn by ChatGPT over a pose
 // reference (contact, down, push-off, airborne, both legs), used as drawn: one scale, feet on the floor, hair recoloured to the master colours (tools/hair-match.ps1). Shift runs; walk <-> run switch on the next frame.
-import { CONFIG } from './config.js?v=202612142130';
+import { CONFIG } from './config.js?v=202612152230';
 
 const CELL_W = 300, CELL_H = 320, FEET_Y = 308, FIG_H = 267.3;
 const SIZE = 1.3;                                     // her size vs the office (1.3 = about 80% of a door's height); the art is only scaled, never redrawn
@@ -21,6 +21,9 @@ const ANIMS = {
   jump:   { src: 'assets/characters/zee/zee_jump_right.png',   frames: 9,  fps: 1,  loop: false },  // jump (tools/jump-reference.ps1 -> ChatGPT -> tools/run-cycle.ps1 -Dir sprites\zee\jump -Air 3,4,5,6 -Lift 0 -> tools/hair-match.ps1): frame picked by the jump phase, not by time
   roll:   { src: 'assets/characters/zee/zee_roll_right.png',   frames: 8,  fps: 1,  loop: false },  // dodge roll (tools/roll-reference.ps1 -> ChatGPT -> tools/run-cycle.ps1 -CenterBox -> tools/hair-match.ps1 -Full 3,4,5): frame picked by roll time
   combo:  { src: 'assets/characters/zee/zee_combo_right.png', frames: 28, fps: 1, loop: false },  // combos (power punch 24-27: charge, release, held hit (rear hand, edited from the cross frame via sprites/zee/combo_c/cross_ref.png), recover; run attack 16-20: lean-in, lunge, held dash punch, rise, guard; jump kick 21-23: tuck, snap, held kick, drawn in a fresh ChatGPT chat from idle_edit_base.png so her look stays exact), each frame a ChatGPT edit of idle frame 0 (tools/edit-frame.ps1, then tools/foot-align.ps1), posed the beat 'em up way: wind-up, smear, held hit, recover. jab 0-2 (smear, hit, recover), cross 3-6 (wind-up, smear, hit, recover), uppercut 7-10 (crouch, smear, hit, recover), kick 11-15 (wind-up, knee snap, smear, hit, landing)
+  // hurt (sprites/zee/hurt, fresh ChatGPT chat from idle_edit_base.png -> tools/edit-frame.ps1 -CellW 400 -> hair-match, part-match):
+  // 400 px cells so lying down fits. hit 0 impact, 1 flinch, 2 recover; knockdown 3 knocked back, 4 falling, 5 lands, 6 lying, 7 sits up, 8 kneels, 9 rising -> idle frame 0
+  hurt:   { src: 'assets/characters/zee/zee_hurt_right.png',   frames: 10,  fps: 1,  loop: false, w: 400 },
   // bridge: the last cell of the walk strip (guard lowering, feet half apart) shown briefly between the stance and the walk
   bridge: { src: 'assets/characters/zee/zee_walk_right.png',   frames: 1,  fps: 1,  loop: true, first: 24 },
 };
@@ -53,6 +56,9 @@ const AIRK = { f: [21, 22, 23], t: [0.05, 0.05] };
 // with a longer, stronger shake, recover
 const CHARGE = { f: 24, tap: 0.14, max: 1.5 };
 const POWER = { f: [25, 26, 27], t: [0.05, 0.22, 0.1], imp: 26, step: 16, exit: [], shake: 0.22 };
+// getting hurt: f = hurt strip frame, t = seconds on it, d = how far she is pushed back (world units, before SIZE), z = height of the arc
+const HURT = { f: [0, 1, 2], t: [0.06, 0.16, 0.12], d: [6, 8, 2] };
+const KNOCK = { f: [3, 4, 5, 6, 7, 8, 9], t: [0.16, 0.2, 0.1, 0.45, 0.18, 0.16, 0.12], d: [30, 38, 10, 0, 0, 0, 0], z: 34 };   // z arc over frames 0-1, lands on 2
 const COMBO_EXIT = 0.045;                             // seconds on each exit in-between
 const ROLL = { t: [0.06, 0.06, 0.07, 0.07, 0.07, 0.07, 0.08, 0.07], d: [4, 26, 26, 24, 20, 12, 6, 2] };
 
@@ -62,12 +68,13 @@ export class Player {
     this.anim = 'idle'; this.t = 0; this.still = 0;
     this.img = {};
     this.ready = Promise.all(Object.entries(ANIMS).map(([k, a]) => new Promise((ok, bad) => {
-      const im = new Image(); im.onload = () => ok(); im.onerror = () => bad(new Error(a.src)); im.src = a.src + '?v=202612142130'; this.img[k] = im; })));
+      const im = new Image(); im.onload = () => ok(); im.onerror = () => bad(new Error(a.src)); im.src = a.src + '?v=202612152230'; this.img[k] = im; })));
   }
-  frame() { if (this.anim === 'jump') return this.jf; if (this.anim === 'roll') return this.rf; if (this.anim === 'combo') return this.cf; const a = ANIMS[this.anim]; const f = Math.floor(this.t * a.fps); return a.loop ? f % a.frames : Math.min(f, a.frames - 1); }
+  frame() { if (this.anim === 'hurt') return this.hf; if (this.anim === 'jump') return this.jf; if (this.anim === 'roll') return this.rf; if (this.anim === 'combo') return this.cf; const a = ANIMS[this.anim]; const f = Math.floor(this.t * a.fps); return a.loop ? f % a.frames : Math.min(f, a.frames - 1); }
   set(anim) { if (this.anim !== anim) { this.anim = anim; this.t = 0; } }
   update(dt, axis, run, bounds, jump = false, roll = false, attack = false, held = false) {
     this.held = held;                              // J still down (power punch charge)
+    if (this.hs) { this.updateHurt(dt, bounds); return; }   // hurt: no control until she is back in her guard
     const moving = Math.abs(axis.x) > 0.05 || Math.abs(axis.y) > 0.05;
     if (this.pendJ !== undefined) {               // J pressed: tap (jab) or hold (power charge)?
       this.pendJ += dt; if (roll || jump) this.pendJ = undefined;
@@ -116,6 +123,23 @@ export class Player {
     } else if (this.anim === 'makeup' && this.t * a.fps >= a.frames) {
       this.set('idle'); this.still = 0;                // makeup's last frame leads into idle frame 0
     }
+  }
+  // hit from the front (dir = side the hit comes from: 1 right, -1 left); heavy = knocked down
+  hurt(heavy = false, dir = this.face) {
+    if (this.hs === KNOCK) return;                 // already going down
+    this.face = dir; this.hs = heavy ? KNOCK : HURT; this.ht = 0; this.hf = this.hs.f[0];
+    this.attacking = false; this.exitT = undefined; this.charging = undefined; this.pendJ = undefined;
+    this.rolling = false; this.jp = null; this.ak = undefined; this.akf = undefined; this.z = 0;
+    this.anim = 'hurt'; this.t = 0; this.still = 0; this.shake = heavy ? 0.18 : 0.1;
+  }
+  updateHurt(dt, bounds) {
+    const h = this.hs; this.ht += dt; let t = this.ht, k = 0;
+    while (k < h.t.length && t >= h.t[k]) { t -= h.t[k]; k++; }
+    if (k >= h.t.length) { this.hs = null; this.z = 0; this.anim = 'idle'; this.t = 0; this.still = 0; return; }   // last frame leads into idle frame 0
+    this.hf = h.f[k];
+    this.x = Math.max(bounds.x0, Math.min(bounds.x1, this.x - this.face * h.d[k] * SIZE / h.t[k] * dt));
+    const T = h.t[0] + h.t[1], a = (k ? h.t[0] : 0) + t;
+    this.z = h.z && k < 2 ? h.z * SIZE * 4 * (a / T) * (1 - a / T) : 0;   // knocked up in an arc over the first two frames, lands on the third
   }
   startCombo(axis, bounds, attack) {             // first hit: the jab, or the dash punch out of a run
     if (Math.abs(axis.x) > 0.05) this.face = axis.x > 0 ? 1 : -1;
@@ -176,7 +200,8 @@ export class Player {
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 34 * SIZE, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     ctx.save(); ctx.translate(this.x, this.y - (this.z || 0)); ctx.scale(this.face * S, S);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(im, f * CELL_W, 0, CELL_W, CELL_H, -CELL_W / 2, -FEET_Y, CELL_W, CELL_H);
+    const cw = (!air && ANIMS[this.anim].w) || CELL_W;   // the hurt strip has wider cells
+    ctx.drawImage(im, f * cw, 0, cw, CELL_H, -cw / 2, -FEET_Y, cw, CELL_H);
     ctx.restore();
   }
 }

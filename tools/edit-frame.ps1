@@ -3,7 +3,7 @@
 # fixed mapping for every frame: canvas px / (W/1024) - offset, / 3. No per-frame size guessing: each frame is exactly
 # idle's scale. Green keyed out, loose bits dropped, then feet put on y 308 (the edit may drift a few px). -Files in order
 # -> a 300x320-cell strip. Run tools/hair-match.ps1 and tools/part-match.ps1 on the result for exact idle colours.
-param([Parameter(Mandatory)][string[]]$Files, [Parameter(Mandatory)][string]$Out, [string]$Dir = 'sprites\zee\combo_c', [int]$FeetY = 308, [switch]$NoFeet, [int[]]$Shift = @())   # -Shift: whole-pixel x shift per frame (no scaling), for a lunge that would run off the cell edge
+param([Parameter(Mandatory)][string[]]$Files, [Parameter(Mandatory)][string]$Out, [string]$Dir = 'sprites\zee\combo_c', [int]$FeetY = 308, [switch]$NoFeet, [int[]]$Shift = @(), [int]$CellW = 300)   # -CellW: wider cells (centred like the 300 ones) for poses longer than she is tall, e.g. lying down   # -Shift: whole-pixel x shift per frame (no scaling), for a lunge that would run off the cell edge
 Add-Type -AssemblyName System.Drawing
 if (-not ('EditFrame1' -as [type])) {
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
@@ -19,12 +19,12 @@ public static class EditFrame1 {
     Marshal.Copy(a,0,d.Scan0,a.Length); b.UnlockBits(d); return bot; }
 }
 "@ }
-$root = Split-Path -Parent $PSScriptRoot; $o = New-Object System.Drawing.Bitmap (300 * $Files.Count), 320; $g = [System.Drawing.Graphics]::FromImage($o); $g.InterpolationMode = 'HighQualityBicubic'; $g.PixelOffsetMode = 'Half'
+$root = Split-Path -Parent $PSScriptRoot; $o = New-Object System.Drawing.Bitmap ($CellW * $Files.Count), 320; $g = [System.Drawing.Graphics]::FromImage($o); $g.InterpolationMode = 'HighQualityBicubic'; $g.PixelOffsetMode = 'Half'
 $k = 0; foreach ($f in $Files) { $src = [System.Drawing.Bitmap]::FromFile((Join-Path $root "$Dir\$f.png")); $b = New-Object System.Drawing.Bitmap $src.Width, $src.Height, ([System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
   $gg = [System.Drawing.Graphics]::FromImage($b); $gg.DrawImage($src, 0, 0, $src.Width, $src.Height); $gg.Dispose(); $src.Dispose(); $bot = [EditFrame1]::Clean($b)
   $u = $b.Width / 1024 * 3   # canvas px per strip px
-  $dx = $k * 300 - (62 * $b.Width / 1024) / $u + $(if ($k -lt $Shift.Count) { $Shift[$k] } else { 0 }); $dy = - (40 * $b.Width / 1024) / $u
+  $dx = $k * $CellW + ($CellW - 300) / 2 - (62 * $b.Width / 1024) / $u + $(if ($k -lt $Shift.Count) { $Shift[$k] } else { 0 }); $dy = - (40 * $b.Width / 1024) / $u
   if (-not $NoFeet) { $dy = $FeetY - ($bot + 1) / $u }
-  $g.SetClip([System.Drawing.Rectangle]::new($k * 300, 0, 300, 320)); $g.DrawImage($b, [System.Drawing.RectangleF]::new($dx, $dy, $b.Width / $u, $b.Height / $u)); $g.ResetClip(); $b.Dispose()
+  $g.SetClip([System.Drawing.Rectangle]::new($k * $CellW, 0, $CellW, 320)); $g.DrawImage($b, [System.Drawing.RectangleF]::new($dx, $dy, $b.Width / $u, $b.Height / $u)); $g.ResetClip(); $b.Dispose()
   "{0,2} {1}: canvas {2}, feet {3:0.0} -> {4}" -f $k, $f, $b.Width, ((($bot + 1) / $u) + (- (40 * 1) / 3)), $FeetY; $k++ }
 $g.Dispose(); $o.Save((Join-Path $root $Out)); $o.Dispose(); "strip -> $Out"

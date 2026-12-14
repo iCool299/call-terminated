@@ -1,11 +1,11 @@
 ﻿// Game shell: runs the loop and draws the office level. There are no characters for now: the arrow keys / WASD (or the touch
 // stick) move the view along the level. Pause on Esc or the pause button.
-import { CONFIG } from './config.js?v=202612142130';
-import { VERSION } from './assets.js?v=202612142130';
-import { Input } from './input.js?v=202612142130';
-import { Level, qualityDepartment } from './level.js?v=202612142130';
-import { Camera } from './camera.js?v=202612142130';
-import { Player } from './player.js?v=202612142130';
+import { CONFIG } from './config.js?v=202612152230';
+import { VERSION } from './assets.js?v=202612152230';
+import { Input } from './input.js?v=202612152230';
+import { Level, qualityDepartment } from './level.js?v=202612152230';
+import { Camera } from './camera.js?v=202612152230';
+import { Player } from './player.js?v=202612152230';
 
 const { w: W, h: H } = CONFIG.view;
 const canvas = document.getElementById('game');
@@ -77,6 +77,8 @@ function bloomPass() {
 
 let readoutText = '', showSolids = false, fxOn = true, blurLen = 0, prevGx = 0;
 addEventListener('keydown', (e) => {
+  if (e.key === 'h' || e.key === 'H') player.hurt(false);                                             // H: test a light hit on Zee (until enemies exist)
+  if (e.key === 'g' || e.key === 'G') player.hurt(true);                                              // G: test a knockdown
   if (e.key === 'b' || e.key === 'B') showSolids = !showSolids;                                         // B: show the solid-object boxes
   if (e.key === 'n' || e.key === 'N') { fxOn = !fxOn; for (const key in level.fx) level.fx[key] = fxOn; }  // N: finishing effects off / on
 });
