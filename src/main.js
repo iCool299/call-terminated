@@ -1,4 +1,4 @@
-// Game shell: runs the loop and draws the office level. There are no characters for now: the arrow keys / WASD (or the touch
+﻿// Game shell: runs the loop and draws the office level. There are no characters for now: the arrow keys / WASD (or the touch
 // stick) move the view along the level. Pause on Esc or the pause button.
 import { CONFIG } from './config.js?v=202612031431';
 import { VERSION } from './assets.js?v=202612031431';
@@ -88,12 +88,13 @@ function frame(now) {
   if (actions.includes('pause')) setPaused(!paused);
   if (!paused) {
     const b = level.boundsFor(player.x);
-    player.update(dt, input.axis, input.run, { x0: b.minX, x1: b.maxX }, actions.includes('jump'));
+    player.update(dt, input.axis, input.run, { x0: b.minX, x1: b.maxX }, actions.includes('jump'), actions.includes('roll'), actions.includes('kick') ? 'kick' : actions.includes('attack') ? 'punch' : false);
   }
   camera.update(player.x, player.face, dt, level.width, ppu);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.setTransform(ppu, 0, 0, ppu, -camera.px, 0);
+  let sh = 0; if (player.shake > 0) { player.shake -= dt; sh = Math.sin(now * 0.09) * 3 * ppu * Math.max(0, player.shake) / 0.12; }   // impact shake
+  ctx.setTransform(ppu, 0, 0, ppu, -camera.px + sh, sh * 0.5);
   const camV = Math.abs(camera.gx - prevGx) * (1 / 60) / Math.max(dt, 1 / 240); prevGx = camera.gx;
   const target = fxOn ? Math.min(11, camV * 2.4) : 0;
   blurLen += (target - blurLen) * Math.min(1, dt * (target > blurLen ? 16 : 7));
@@ -108,7 +109,7 @@ function frame(now) {
     for (const o of level.obstacles()) {
       ctx.fillStyle = o.h === Infinity ? 'rgba(255,40,40,0.35)' : 'rgba(255,200,0,0.35)'; ctx.fillRect(o.x0, o.y0, o.x1 - o.x0, o.y1 - o.y0);
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.strokeRect(o.x0, o.y0, o.x1 - o.x0, o.y1 - o.y0);
-      ctx.fillStyle = '#fff'; ctx.fillText(`${o.name} h${o.h === Infinity ? '∞' : o.h}`, o.x0 + 3, o.y1 - 3);
+      ctx.fillStyle = '#fff'; ctx.fillText(`${o.name} h${o.h === Infinity ? 'âˆž' : o.h}`, o.x0 + 3, o.y1 - 3);
     }
     ctx.restore();
   }

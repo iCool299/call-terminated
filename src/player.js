@@ -1,4 +1,4 @@
-// Zee, the player. Side-view art faces right; facing left draws it mirrored.
+﻿// Zee, the player. Side-view art faces right; facing left draws it mirrored.
 // Strips: one row of 300x320 cells, feet at y 308 in the cell, legs centred on x 150 (made by tools/idle-breath.ps1 and
 // tools/makeup-strip.ps1). The figure is 267 px tall in the strip and 132 world units tall in the game.
 // States so far: idle (loops), makeup (after 5 s of idle; its first and last frames are idle frame 0, so the switch is seamless).
@@ -18,6 +18,8 @@ const ANIMS = {
   walk:   { src: 'assets/characters/zee/zee_walk_right.png',   frames: 24, fps: 12, loop: true },   // 8 hand-style key poses per step cycle (tools/walk-rig.ps1 -Keys): 3 cycles with one blink, 84.4 units per cycle, 12 fps -> 127 units/s, so the planted foot stays still
   run:    { src: 'assets/characters/zee/zee_run_right.png',    frames: 8,  fps: 14, loop: true },   // run cycle (tools/run-cycle.ps1): contact, down, push-off, airborne x2
   jump:   { src: 'assets/characters/zee/zee_jump_right.png',   frames: 9,  fps: 1,  loop: false },  // jump (tools/jump-reference.ps1 -> ChatGPT -> tools/run-cycle.ps1 -Dir sprites\zee\jump -Air 3,4,5,6 -Lift 0 -> tools/hair-match.ps1): frame picked by the jump phase, not by time
+  roll:   { src: 'assets/characters/zee/zee_roll_right.png',   frames: 8,  fps: 1,  loop: false },  // dodge roll (tools/roll-reference.ps1 -> ChatGPT -> tools/run-cycle.ps1 -CenterBox -> tools/hair-match.ps1 -Full 3,4,5): frame picked by roll time
+  combo:  { src: 'assets/characters/zee/zee_combo_right.png', frames: 21, fps: 1, loop: false },  // combos (run attack 16-20: lean-in, lunge, held dash punch, rise, guard), each frame a ChatGPT edit of idle frame 0 (tools/edit-frame.ps1, then tools/foot-align.ps1), posed the beat 'em up way: wind-up, smear, held hit, recover. jab 0-2 (smear, hit, recover), cross 3-6 (wind-up, smear, hit, recover), uppercut 7-10 (crouch, smear, hit, recover), kick 11-15 (wind-up, knee snap, smear, hit, landing)
   // bridge: the last cell of the walk strip (guard lowering, feet half apart) shown briefly between the stance and the walk
   bridge: { src: 'assets/characters/zee/zee_walk_right.png',   frames: 1,  fps: 1,  loop: true, first: 24 },
 };
@@ -29,6 +31,22 @@ const BRIDGE = 0.12;                                  // seconds on the bridge p
 // 4 falling, 5 reaching down, 6 landing crouch, 7 rising with fists coming up, 8 almost the guard stance -> idle frame 0.
 const JUMP = { h: 62, up: 0.33, crouch: 0.09, takeoff: 0.07, land: 0.09, rise: 0.08, guard: 0.08 };
 JUMP.v = 2 * JUMP.h / JUMP.up; JUMP.g = JUMP.v / JUMP.up;
+// dodge roll: seconds on each frame (crouch, dive, roll x3, feet land, rising, almost guard -> idle frame 0) and how far
+// she travels on it (world units, forward); 0.55 s and 120 units in all.
+// combo A: each hit = strip frames, seconds on each, and a small step forward (world units) spread over the hit.
+// Pressing attack again during a hit chains the next one when it ends; otherwise she steps back to idle through the hit's
+// exit in-between (the punch stance is wider and lower than the idle guard, so it never pops).
+const COMBO = [
+  { f: [0, 1, 2], t: [0.04, 0.11, 0.06], imp: 1, step: 3, exit: [] },          // jab: no wind-up, smear, held hit
+  { f: [3, 4, 5, 6], t: [0.08, 0.04, 0.13, 0.07], imp: 5, step: 9, exit: [] },  // cross: wind-up, smear, held hit, recover
+  { f: [7, 8, 9, 10], t: [0.09, 0.04, 0.15, 0.08], imp: 9, step: 7, exit: [] }, // uppercut to the chin: crouch, smear, held hit, recover
+];
+// combo B finisher: K as the third press (J J K) throws the near-leg roundhouse kick instead of the uppercut
+const KICK = { f: [11, 12, 13, 14, 15], t: [0.07, 0.05, 0.04, 0.16, 0.08], imp: 14, step: 6, exit: [] };  // wind-up, knee snap, smear, held roundhouse, landing
+// run attack: J while running = a lunging dash punch that carries her run forward (no chain after it)
+const RUNATK = { f: [16, 17, 18, 19, 20], t: [0.05, 0.05, 0.16, 0.08, 0.08], imp: 18, step: 60, exit: [] };
+const COMBO_EXIT = 0.045;                             // seconds on each exit in-between
+const ROLL = { t: [0.06, 0.06, 0.07, 0.07, 0.07, 0.07, 0.08, 0.07], d: [4, 26, 26, 24, 20, 12, 6, 2] };
 
 export class Player {
   constructor(x, y) {
@@ -38,10 +56,22 @@ export class Player {
     this.ready = Promise.all(Object.entries(ANIMS).map(([k, a]) => new Promise((ok, bad) => {
       const im = new Image(); im.onload = () => ok(); im.onerror = () => bad(new Error(a.src)); im.src = a.src + '?v=202612031431'; this.img[k] = im; })));
   }
-  frame() { if (this.anim === 'jump') return this.jf; const a = ANIMS[this.anim]; const f = Math.floor(this.t * a.fps); return a.loop ? f % a.frames : Math.min(f, a.frames - 1); }
+  frame() { if (this.anim === 'jump') return this.jf; if (this.anim === 'roll') return this.rf; if (this.anim === 'combo') return this.cf; const a = ANIMS[this.anim]; const f = Math.floor(this.t * a.fps); return a.loop ? f % a.frames : Math.min(f, a.frames - 1); }
   set(anim) { if (this.anim !== anim) { this.anim = anim; this.t = 0; } }
-  update(dt, axis, run, bounds, jump = false) {
+  update(dt, axis, run, bounds, jump = false, roll = false, attack = false) {
     const moving = Math.abs(axis.x) > 0.05 || Math.abs(axis.y) > 0.05;
+    if (this.attacking) {
+      if (attack) this.queued.push(attack);    // presses are kept in order, so fast mashing still chains every hit
+      if (roll) { this.attacking = false; this.exitT = undefined; }        // a roll cancels the punch
+      else { this.updateCombo(dt, bounds); return; } }
+    else if (attack && !this.jp && !this.rolling) {
+      if (Math.abs(axis.x) > 0.05) this.face = axis.x > 0 ? 1 : -1;
+      const dash = this.anim === 'run'; this.attacking = true; this.hit = dash ? COMBO.length - 1 : 0; this.ct = 0; this.queued = []; this.h = dash ? RUNATK : COMBO[0]; this.cf = this.h.f[0]; this.anim = 'combo'; this.t = 0; this.still = 0;
+      this.updateCombo(0, bounds); return; }
+    if (roll && !this.jp && !this.rolling) {      // roll the way she is pushed, else the way she faces
+      if (Math.abs(axis.x) > 0.05) this.face = axis.x > 0 ? 1 : -1;
+      this.rolling = true; this.rt = 0; this.rf = 0; this.anim = 'roll'; this.t = 0; this.still = 0; }
+    if (this.rolling) { this.updateRoll(dt, bounds); return; }
     if (jump && !this.jp) { this.jp = 'crouch'; this.jt = 0; this.z = 0; this.vz = 0; this.jf = 0; this.anim = 'jump'; this.t = 0; this.still = 0; }
     if (this.jp) { this.updateJump(dt, axis, run, bounds); return; }
     if (moving) {
@@ -72,6 +102,28 @@ export class Player {
     } else if (this.anim === 'makeup' && this.t * a.fps >= a.frames) {
       this.set('idle'); this.still = 0;                // makeup's last frame leads into idle frame 0
     }
+  }
+  updateCombo(dt, bounds) {
+    if (this.exitT !== undefined) {                 // stepping back to the guard
+      this.exitT += dt; const k = Math.floor(this.exitT / COMBO_EXIT), ex = this.h.exit; if (k < ex.length) this.cf = ex[k]; else { this.exitT = undefined; this.attacking = false; this.anim = 'idle'; this.t = 0; this.still = 0; }
+      return; }
+    const h = this.h, total = h.t.reduce((a, b) => a + b, 0);
+    this.ct += dt; let t = this.ct, k = 0;
+    while (k < h.t.length && t >= h.t[k]) { t -= h.t[k]; k++; }
+    this.x = Math.max(bounds.x0, Math.min(bounds.x1, this.x + this.face * h.step / total * dt));
+    if (k >= h.t.length) {                         // hit finished: chain or back to the guard
+      if (this.queued.length && this.hit < COMBO.length - 1) { const key = this.queued.shift(); this.hit++; this.ct = 0; this.h = this.hit === 2 && key === 'kick' ? KICK : COMBO[this.hit]; this.cf = this.h.f[0]; }
+      else if (h.exit.length) { this.exitT = 0; this.cf = h.exit[0]; } else { this.attacking = false; this.anim = 'idle'; this.t = 0; this.still = 0; }
+      return; }
+    if (h.f[k] === h.imp && this.cf !== h.imp) { this.shake = 0.12; }   // impact: screen shake (main.js)
+    this.cf = h.f[k];
+  }
+  updateRoll(dt, bounds) {
+    this.rt += dt; let t = this.rt, f = 0;
+    while (f < ROLL.t.length && t >= ROLL.t[f]) { t -= ROLL.t[f]; f++; }
+    if (f >= ROLL.t.length) { this.rolling = false; this.anim = 'idle'; this.t = 0; this.still = 0; return; }   // frame 7 leads into idle frame 0
+    this.rf = f;
+    this.x = Math.max(bounds.x0, Math.min(bounds.x1, this.x + this.face * ROLL.d[f] / ROLL.t[f] * dt));
   }
   updateJump(dt, axis, run, bounds) {
     const air = this.jp === 'takeoff' || this.jp === 'air';
