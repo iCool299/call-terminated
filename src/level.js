@@ -1,6 +1,6 @@
 // Level = rooms laid out end to end in one continuous world, drawn through separate parallax layers.
 //
-// WORLD SCALE: 1 world unit = 1 layer pixel. a person is ~132 units tall. The visible window is 900 x 506 units.
+// WORLD SCALE: 1 world unit = 1 layer pixel. a person is ~172 units tall (Zee: 132 x SIZE 1.3, see player.js). The visible window is 900 x 506 units.
 // Vertical layout of the 506-unit-tall world:
 //   Y   0 - 205   upper architecture (ceiling, tall windows)
 //   Y 205 - 325   background office furniture, doors, wall details (the wall's base line is Y 325)

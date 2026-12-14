@@ -10,7 +10,8 @@
 import { CONFIG } from './config.js?v=202612031431';
 
 const CELL_W = 300, CELL_H = 320, FEET_Y = 308, FIG_H = 267.3;
-const HEIGHT = 132;                                   // world units
+const SIZE = 1.3;                                     // her size vs the office (1.3 = about 80% of a door's height); the art is only scaled, never redrawn
+const HEIGHT = 132 * SIZE;                            // world units
 const S = HEIGHT / FIG_H;                             // world units per strip pixel
 const ANIMS = {
   idle:   { src: 'assets/characters/zee/zee_idle_right.png',   frames: 48, fps: 12, loop: true },
@@ -19,17 +20,17 @@ const ANIMS = {
   run:    { src: 'assets/characters/zee/zee_run_right.png',    frames: 8,  fps: 14, loop: true },   // run cycle (tools/run-cycle.ps1): contact, down, push-off, airborne x2
   jump:   { src: 'assets/characters/zee/zee_jump_right.png',   frames: 9,  fps: 1,  loop: false },  // jump (tools/jump-reference.ps1 -> ChatGPT -> tools/run-cycle.ps1 -Dir sprites\zee\jump -Air 3,4,5,6 -Lift 0 -> tools/hair-match.ps1): frame picked by the jump phase, not by time
   roll:   { src: 'assets/characters/zee/zee_roll_right.png',   frames: 8,  fps: 1,  loop: false },  // dodge roll (tools/roll-reference.ps1 -> ChatGPT -> tools/run-cycle.ps1 -CenterBox -> tools/hair-match.ps1 -Full 3,4,5): frame picked by roll time
-  combo:  { src: 'assets/characters/zee/zee_combo_right.png', frames: 21, fps: 1, loop: false },  // combos (run attack 16-20: lean-in, lunge, held dash punch, rise, guard), each frame a ChatGPT edit of idle frame 0 (tools/edit-frame.ps1, then tools/foot-align.ps1), posed the beat 'em up way: wind-up, smear, held hit, recover. jab 0-2 (smear, hit, recover), cross 3-6 (wind-up, smear, hit, recover), uppercut 7-10 (crouch, smear, hit, recover), kick 11-15 (wind-up, knee snap, smear, hit, landing)
+  combo:  { src: 'assets/characters/zee/zee_combo_right.png', frames: 24, fps: 1, loop: false },  // combos (run attack 16-20: lean-in, lunge, held dash punch, rise, guard; jump kick 21-23: tuck, snap, held kick), each frame a ChatGPT edit of idle frame 0 (tools/edit-frame.ps1, then tools/foot-align.ps1), posed the beat 'em up way: wind-up, smear, held hit, recover. jab 0-2 (smear, hit, recover), cross 3-6 (wind-up, smear, hit, recover), uppercut 7-10 (crouch, smear, hit, recover), kick 11-15 (wind-up, knee snap, smear, hit, landing)
   // bridge: the last cell of the walk strip (guard lowering, feet half apart) shown briefly between the stance and the walk
   bridge: { src: 'assets/characters/zee/zee_walk_right.png',   frames: 1,  fps: 1,  loop: true, first: 24 },
 };
 const MAKEUP_AFTER = 5;                               // seconds of standing still before the makeup break
-const SPEED = { x: 127, y: 80 };                     // walking speed (world units / s)
+const SPEED = { x: 127 * SIZE, y: 80 * SIZE };   // scaled with her size so the planted foot stays still;                     // walking speed (world units / s)
 const BRIDGE = 0.12;                                  // seconds on the bridge pose when starting or stopping
 // jump: crouch on the ground, launch, fly under gravity, land in a crouch and stand up. Height z is drawn above the
 // floor shadow; she can still steer left/right in the air. Strip frames: 0 crouch, 1 take-off, 2 rising, 3 top,
 // 4 falling, 5 reaching down, 6 landing crouch, 7 rising with fists coming up, 8 almost the guard stance -> idle frame 0.
-const JUMP = { h: 62, up: 0.33, crouch: 0.09, takeoff: 0.07, land: 0.09, rise: 0.08, guard: 0.08 };
+const JUMP = { h: 62 * SIZE, up: 0.33, crouch: 0.09, takeoff: 0.07, land: 0.09, rise: 0.08, guard: 0.08 };
 JUMP.v = 2 * JUMP.h / JUMP.up; JUMP.g = JUMP.v / JUMP.up;
 // dodge roll: seconds on each frame (crouch, dive, roll x3, feet land, rising, almost guard -> idle frame 0) and how far
 // she travels on it (world units, forward); 0.55 s and 120 units in all.
@@ -45,6 +46,8 @@ const COMBO = [
 const KICK = { f: [11, 12, 13, 14, 15], t: [0.07, 0.05, 0.04, 0.16, 0.08], imp: 14, step: 6, exit: [] };  // wind-up, knee snap, smear, held roundhouse, landing
 // run attack: J while running = a lunging dash punch that carries her run forward (no chain after it)
 const RUNATK = { f: [16, 17, 18, 19, 20], t: [0.05, 0.05, 0.16, 0.08, 0.08], imp: 18, step: 60, exit: [] };
+// air attack: J or K in the air = flying jump kick (tuck, snap, then the kick held until she lands; landing uses the jump frames)
+const AIRK = { f: [21, 22, 23], t: [0.05, 0.05] };
 const COMBO_EXIT = 0.045;                             // seconds on each exit in-between
 const ROLL = { t: [0.06, 0.06, 0.07, 0.07, 0.07, 0.07, 0.08, 0.07], d: [4, 26, 26, 24, 20, 12, 6, 2] };
 
@@ -73,6 +76,7 @@ export class Player {
       this.rolling = true; this.rt = 0; this.rf = 0; this.anim = 'roll'; this.t = 0; this.still = 0; }
     if (this.rolling) { this.updateRoll(dt, bounds); return; }
     if (jump && !this.jp) { this.jp = 'crouch'; this.jt = 0; this.z = 0; this.vz = 0; this.jf = 0; this.anim = 'jump'; this.t = 0; this.still = 0; }
+    if (attack && (this.jp === 'takeoff' || this.jp === 'air') && this.ak === undefined) this.ak = 0;   // one air kick per jump
     if (this.jp) { this.updateJump(dt, axis, run, bounds); return; }
     if (moving) {
       const m = run ? 2 : 1;
@@ -110,7 +114,7 @@ export class Player {
     const h = this.h, total = h.t.reduce((a, b) => a + b, 0);
     this.ct += dt; let t = this.ct, k = 0;
     while (k < h.t.length && t >= h.t[k]) { t -= h.t[k]; k++; }
-    this.x = Math.max(bounds.x0, Math.min(bounds.x1, this.x + this.face * h.step / total * dt));
+    this.x = Math.max(bounds.x0, Math.min(bounds.x1, this.x + this.face * h.step * SIZE / total * dt));
     if (k >= h.t.length) {                         // hit finished: chain or back to the guard
       if (this.queued.length && this.hit < COMBO.length - 1) { const key = this.queued.shift(); this.hit++; this.ct = 0; this.h = this.hit === 2 && key === 'kick' ? KICK : COMBO[this.hit]; this.cf = this.h.f[0]; }
       else if (h.exit.length) { this.exitT = 0; this.cf = h.exit[0]; } else { this.attacking = false; this.anim = 'idle'; this.t = 0; this.still = 0; }
@@ -123,7 +127,7 @@ export class Player {
     while (f < ROLL.t.length && t >= ROLL.t[f]) { t -= ROLL.t[f]; f++; }
     if (f >= ROLL.t.length) { this.rolling = false; this.anim = 'idle'; this.t = 0; this.still = 0; return; }   // frame 7 leads into idle frame 0
     this.rf = f;
-    this.x = Math.max(bounds.x0, Math.min(bounds.x1, this.x + this.face * ROLL.d[f] / ROLL.t[f] * dt));
+    this.x = Math.max(bounds.x0, Math.min(bounds.x1, this.x + this.face * ROLL.d[f] * SIZE / ROLL.t[f] * dt));
   }
   updateJump(dt, axis, run, bounds) {
     const air = this.jp === 'takeoff' || this.jp === 'air';
@@ -136,19 +140,21 @@ export class Player {
       if (this.jp === 'takeoff' && this.jt >= JUMP.takeoff) this.jp = 'air';
       const v = this.vz / JUMP.v;                     // 1 at launch, 0 at the top, -1 at landing speed
       this.jf = this.jp === 'takeoff' ? 1 : v > 0.35 ? 2 : v > -0.3 ? 3 : v > -0.7 ? 4 : 5;
-      if (this.z <= 0 && this.vz < 0) { this.z = 0; this.vz = 0; this.jp = 'land'; this.jt = 0; }
+      if (this.ak !== undefined) { this.ak += dt; const k = this.ak < AIRK.t[0] ? 0 : this.ak < AIRK.t[0] + AIRK.t[1] ? 1 : 2; if (k === 2 && this.akf !== 2) this.shake = 0.12; this.akf = k; }
+      if (this.z <= 0 && this.vz < 0) { this.z = 0; this.vz = 0; this.jp = 'land'; this.jt = 0; this.ak = undefined; this.akf = undefined; }
     }
     if (this.jp === 'land') { this.jf = this.jt < JUMP.land ? 6 : this.jt < JUMP.land + JUMP.rise ? 7 : 8; if (this.jt >= JUMP.land + JUMP.rise + JUMP.guard) {
       this.jp = null; this.z = 0; const moving = Math.abs(axis.x) > 0.05 || Math.abs(axis.y) > 0.05;
       if (moving) { this.anim = run ? 'run' : 'walk'; this.t = 0; } else { this.anim = 'idle'; this.t = 0; this.still = 0; } } }   // frame 8 leads straight into idle frame 0
   }
   draw(ctx) {
-    const im = this.img[this.anim]; if (!im || !im.complete) return;
-    const f = this.frame() + (ANIMS[this.anim].first || 0);
+    const air = this.anim === 'jump' && this.akf !== undefined;   // jump kick: drawn from the combo strip
+    const im = this.img[air ? 'combo' : this.anim]; if (!im || !im.complete) return;
+    const f = air ? AIRK.f[this.akf] : this.frame() + (ANIMS[this.anim].first || 0);
     // soft floor shadow
     ctx.save(); ctx.translate(this.x, this.y); ctx.scale(1, 0.25);
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 34); g.addColorStop(0, 'rgba(20,30,60,0.32)'); g.addColorStop(1, 'rgba(20,30,60,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 34 * SIZE); g.addColorStop(0, 'rgba(20,30,60,0.32)'); g.addColorStop(1, 'rgba(20,30,60,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 34 * SIZE, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     ctx.save(); ctx.translate(this.x, this.y - (this.z || 0)); ctx.scale(this.face * S, S);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(im, f * CELL_W, 0, CELL_W, CELL_H, -CELL_W / 2, -FEET_Y, CELL_W, CELL_H);
