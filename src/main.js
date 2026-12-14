@@ -1,11 +1,11 @@
 ﻿// Game shell: runs the loop and draws the office level. There are no characters for now: the arrow keys / WASD (or the touch
 // stick) move the view along the level. Pause on Esc or the pause button.
-import { CONFIG } from './config.js?v=202612031431';
-import { VERSION } from './assets.js?v=202612031431';
-import { Input } from './input.js?v=202612031431';
-import { Level, qualityDepartment } from './level.js?v=202612031431';
-import { Camera } from './camera.js?v=202612031431';
-import { Player } from './player.js?v=202612031431';
+import { CONFIG } from './config.js?v=202612142130';
+import { VERSION } from './assets.js?v=202612142130';
+import { Input } from './input.js?v=202612142130';
+import { Level, qualityDepartment } from './level.js?v=202612142130';
+import { Camera } from './camera.js?v=202612142130';
+import { Player } from './player.js?v=202612142130';
 
 const { w: W, h: H } = CONFIG.view;
 const canvas = document.getElementById('game');
@@ -88,7 +88,7 @@ function frame(now) {
   if (actions.includes('pause')) setPaused(!paused);
   if (!paused) {
     const b = level.boundsFor(player.x);
-    player.update(dt, input.axis, input.run, { x0: b.minX, x1: b.maxX }, actions.includes('jump'), actions.includes('roll'), actions.includes('kick') ? 'kick' : actions.includes('attack') ? 'punch' : false);
+    player.update(dt, input.axis, input.run, { x0: b.minX, x1: b.maxX }, actions.includes('jump'), actions.includes('roll'), actions.includes('kick') ? 'kick' : actions.includes('attack') ? 'punch' : false, input.held('attack'));
   }
   camera.update(player.x, player.face, dt, level.width, ppu);
   ctx.setTransform(1, 0, 0, 1, 0, 0);

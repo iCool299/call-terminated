@@ -7,7 +7,7 @@
 // feet half apart) so stance -> walk and walk -> stance never pop; walk starts on its contact frame, idle on frame 0.
 // run (tools/run-reference.ps1 -> ChatGPT -> tools/run-cycle.ps1): an 8-frame run cycle drawn by ChatGPT over a pose
 // reference (contact, down, push-off, airborne, both legs), used as drawn: one scale, feet on the floor, hair recoloured to the master colours (tools/hair-match.ps1). Shift runs; walk <-> run switch on the next frame.
-import { CONFIG } from './config.js?v=202612031431';
+import { CONFIG } from './config.js?v=202612142130';
 
 const CELL_W = 300, CELL_H = 320, FEET_Y = 308, FIG_H = 267.3;
 const SIZE = 1.3;                                     // her size vs the office (1.3 = about 80% of a door's height); the art is only scaled, never redrawn
@@ -20,7 +20,7 @@ const ANIMS = {
   run:    { src: 'assets/characters/zee/zee_run_right.png',    frames: 8,  fps: 14, loop: true },   // run cycle (tools/run-cycle.ps1): contact, down, push-off, airborne x2
   jump:   { src: 'assets/characters/zee/zee_jump_right.png',   frames: 9,  fps: 1,  loop: false },  // jump (tools/jump-reference.ps1 -> ChatGPT -> tools/run-cycle.ps1 -Dir sprites\zee\jump -Air 3,4,5,6 -Lift 0 -> tools/hair-match.ps1): frame picked by the jump phase, not by time
   roll:   { src: 'assets/characters/zee/zee_roll_right.png',   frames: 8,  fps: 1,  loop: false },  // dodge roll (tools/roll-reference.ps1 -> ChatGPT -> tools/run-cycle.ps1 -CenterBox -> tools/hair-match.ps1 -Full 3,4,5): frame picked by roll time
-  combo:  { src: 'assets/characters/zee/zee_combo_right.png', frames: 24, fps: 1, loop: false },  // combos (run attack 16-20: lean-in, lunge, held dash punch, rise, guard; jump kick 21-23: tuck, snap, held kick, drawn in a fresh ChatGPT chat from idle_edit_base.png so her look stays exact), each frame a ChatGPT edit of idle frame 0 (tools/edit-frame.ps1, then tools/foot-align.ps1), posed the beat 'em up way: wind-up, smear, held hit, recover. jab 0-2 (smear, hit, recover), cross 3-6 (wind-up, smear, hit, recover), uppercut 7-10 (crouch, smear, hit, recover), kick 11-15 (wind-up, knee snap, smear, hit, landing)
+  combo:  { src: 'assets/characters/zee/zee_combo_right.png', frames: 28, fps: 1, loop: false },  // combos (power punch 24-27: charge, release, held hit (rear hand, edited from the cross frame via sprites/zee/combo_c/cross_ref.png), recover; run attack 16-20: lean-in, lunge, held dash punch, rise, guard; jump kick 21-23: tuck, snap, held kick, drawn in a fresh ChatGPT chat from idle_edit_base.png so her look stays exact), each frame a ChatGPT edit of idle frame 0 (tools/edit-frame.ps1, then tools/foot-align.ps1), posed the beat 'em up way: wind-up, smear, held hit, recover. jab 0-2 (smear, hit, recover), cross 3-6 (wind-up, smear, hit, recover), uppercut 7-10 (crouch, smear, hit, recover), kick 11-15 (wind-up, knee snap, smear, hit, landing)
   // bridge: the last cell of the walk strip (guard lowering, feet half apart) shown briefly between the stance and the walk
   bridge: { src: 'assets/characters/zee/zee_walk_right.png',   frames: 1,  fps: 1,  loop: true, first: 24 },
 };
@@ -48,6 +48,11 @@ const KICK = { f: [11, 12, 13, 14, 15], t: [0.07, 0.05, 0.04, 0.16, 0.08], imp: 
 const RUNATK = { f: [16, 17, 18, 19, 20], t: [0.05, 0.05, 0.16, 0.08, 0.08], imp: 18, step: 60, exit: [] };
 // air attack: J or K in the air = flying jump kick (tuck, snap, then the kick held until she lands; landing uses the jump frames)
 const AIRK = { f: [21, 22, 23], t: [0.05, 0.05] };
+// power punch: a J press from the guard waits up to CHARGE.tap s: let go = the normal jab (starts on release), still held =
+// the low charge pose (cell 24, no jab) for as long as J is held (up to CHARGE.max s); release = release, big held hit
+// with a longer, stronger shake, recover
+const CHARGE = { f: 24, tap: 0.14, max: 1.5 };
+const POWER = { f: [25, 26, 27], t: [0.05, 0.22, 0.1], imp: 26, step: 16, exit: [], shake: 0.22 };
 const COMBO_EXIT = 0.045;                             // seconds on each exit in-between
 const ROLL = { t: [0.06, 0.06, 0.07, 0.07, 0.07, 0.07, 0.08, 0.07], d: [4, 26, 26, 24, 20, 12, 6, 2] };
 
@@ -57,20 +62,25 @@ export class Player {
     this.anim = 'idle'; this.t = 0; this.still = 0;
     this.img = {};
     this.ready = Promise.all(Object.entries(ANIMS).map(([k, a]) => new Promise((ok, bad) => {
-      const im = new Image(); im.onload = () => ok(); im.onerror = () => bad(new Error(a.src)); im.src = a.src + '?v=202612031431'; this.img[k] = im; })));
+      const im = new Image(); im.onload = () => ok(); im.onerror = () => bad(new Error(a.src)); im.src = a.src + '?v=202612142130'; this.img[k] = im; })));
   }
   frame() { if (this.anim === 'jump') return this.jf; if (this.anim === 'roll') return this.rf; if (this.anim === 'combo') return this.cf; const a = ANIMS[this.anim]; const f = Math.floor(this.t * a.fps); return a.loop ? f % a.frames : Math.min(f, a.frames - 1); }
   set(anim) { if (this.anim !== anim) { this.anim = anim; this.t = 0; } }
-  update(dt, axis, run, bounds, jump = false, roll = false, attack = false) {
+  update(dt, axis, run, bounds, jump = false, roll = false, attack = false, held = false) {
+    this.held = held;                              // J still down (power punch charge)
     const moving = Math.abs(axis.x) > 0.05 || Math.abs(axis.y) > 0.05;
+    if (this.pendJ !== undefined) {               // J pressed: tap (jab) or hold (power charge)?
+      this.pendJ += dt; if (roll || jump) this.pendJ = undefined;
+      else if (!held) { this.pendJ = undefined; this.startCombo(axis, bounds, 'punch'); return; }
+      else if (this.pendJ >= CHARGE.tap) { this.pendJ = undefined; this.attacking = true; this.anim = 'combo'; this.t = 0; this.still = 0; this.queued = []; this.h = COMBO[0]; this.charging = 0; this.cf = CHARGE.f; return; }
+      else return; }
     if (this.attacking) {
       if (attack) this.queued.push(attack);    // presses are kept in order, so fast mashing still chains every hit
-      if (roll) { this.attacking = false; this.exitT = undefined; }        // a roll cancels the punch
+      if (roll) { this.attacking = false; this.exitT = undefined; this.charging = undefined; }        // a roll cancels the punch
       else { this.updateCombo(dt, bounds); return; } }
     else if (attack && !this.jp && !this.rolling) {
-      if (Math.abs(axis.x) > 0.05) this.face = axis.x > 0 ? 1 : -1;
-      const dash = this.anim === 'run'; this.attacking = true; this.hit = dash ? COMBO.length - 1 : 0; this.ct = 0; this.queued = []; this.h = dash ? RUNATK : COMBO[0]; this.cf = this.h.f[0]; this.anim = 'combo'; this.t = 0; this.still = 0;
-      this.updateCombo(0, bounds); return; }
+      if (attack === 'punch' && this.anim !== 'run' && held) { if (Math.abs(axis.x) > 0.05) this.face = axis.x > 0 ? 1 : -1; this.pendJ = 0; return; }
+      this.startCombo(axis, bounds, attack); return; }
     if (roll && !this.jp && !this.rolling) {      // roll the way she is pushed, else the way she faces
       if (Math.abs(axis.x) > 0.05) this.face = axis.x > 0 ? 1 : -1;
       this.rolling = true; this.rt = 0; this.rf = 0; this.anim = 'roll'; this.t = 0; this.still = 0; }
@@ -107,7 +117,16 @@ export class Player {
       this.set('idle'); this.still = 0;                // makeup's last frame leads into idle frame 0
     }
   }
+  startCombo(axis, bounds, attack) {             // first hit: the jab, or the dash punch out of a run
+    if (Math.abs(axis.x) > 0.05) this.face = axis.x > 0 ? 1 : -1;
+    const dash = this.anim === 'run'; this.attacking = true; this.hit = dash ? COMBO.length - 1 : 0; this.ct = 0; this.queued = []; this.key0 = attack; this.h = dash ? RUNATK : COMBO[0]; this.cf = this.h.f[0]; this.anim = 'combo'; this.t = 0; this.still = 0;
+    this.updateCombo(0, bounds);
+  }
   updateCombo(dt, bounds) {
+    if (this.charging !== undefined) {             // power punch: hold to charge, release to punch
+      if (this.held && this.charging < CHARGE.max) { this.charging += dt; this.cf = CHARGE.f; return; }
+      this.charging = undefined; this.h = POWER; this.hit = COMBO.length - 1; this.ct = 0; this.queued = []; this.cf = POWER.f[0];   // released: punch
+      return; }
     if (this.exitT !== undefined) {                 // stepping back to the guard
       this.exitT += dt; const k = Math.floor(this.exitT / COMBO_EXIT), ex = this.h.exit; if (k < ex.length) this.cf = ex[k]; else { this.exitT = undefined; this.attacking = false; this.anim = 'idle'; this.t = 0; this.still = 0; }
       return; }
@@ -119,7 +138,7 @@ export class Player {
       if (this.queued.length && this.hit < COMBO.length - 1) { const key = this.queued.shift(); this.hit++; this.ct = 0; this.h = this.hit === 2 && key === 'kick' ? KICK : COMBO[this.hit]; this.cf = this.h.f[0]; }
       else if (h.exit.length) { this.exitT = 0; this.cf = h.exit[0]; } else { this.attacking = false; this.anim = 'idle'; this.t = 0; this.still = 0; }
       return; }
-    if (h.f[k] === h.imp && this.cf !== h.imp) { this.shake = 0.12; }   // impact: screen shake (main.js)
+    if (h.f[k] === h.imp && this.cf !== h.imp) { this.shake = h.shake || 0.12; }   // impact: screen shake (main.js)
     this.cf = h.f[k];
   }
   updateRoll(dt, bounds) {
