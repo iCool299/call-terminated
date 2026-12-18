@@ -26,6 +26,7 @@ import { VERSION } from './assets.js?v=202612182330';
 const C = CONFIG.camera, F = CONFIG.floor;
 export const LAYER_H = 507;                       // layer height in pixels (the view shows 506.25)
 const WALL_MARGIN = 40;                           // how close to a wall the characters' feet can get
+const FOOT_R = 16, FOOT_D = 5;                    // a character's footprint for furniture collisions (half width, half depth)
 const TRACKS = [
   { id: 'far',   speed: 0.30, front: false },
   { id: 'arch',  speed: 1.00, front: false },
@@ -36,7 +37,7 @@ const TRACKS = [
 export class Level {
   constructor(rooms = []) {
     this.rooms = []; this.width = 0; this._pending = [];
-    this.fx = { dof: true, rays: true, refl: true, ao: true, ambient: true, flare: true, bloom: true };      // finishing effects (key N turns them all off to compare)
+    this.fx = { rays: true, refl: true, ao: true, ambient: true, flare: true };      // finishing effects (key N turns them all off to compare). No blur of any kind: the art stays sharp
     this.tracks = TRACKS.map((t) => ({ ...t, canvas: null, res: 1, smooth: false }));
     for (const r of rooms) this.addRoom(r, false);
     this.build();
@@ -46,7 +47,7 @@ export class Level {
 
   // adds a room at the end of the level (seamless: the world just continues, layers are rebuilt)
   addRoom(room, rebuild = true) {
-    room.x0 = this.width; this.rooms.push(room); this.width += room.width;
+    this._obs = null; room.x0 = this.width; this.rooms.push(room); this.width += room.width;
     if (rebuild) this.build();
   }
 
@@ -64,8 +65,50 @@ export class Level {
   // h = how high it is: a character whose feet are higher than h (a jump) passes over it; Infinity = never)
   obstacles() {
     const out = [];
+    for (const r of this.rooms) for (const p of (r.props || [])) if (p.solid) out.push({ x0: r.x0 + p.x - p.solid.w / 2, x1: r.x0 + p.x + p.solid.w / 2, y0: p.base - p.solid.d, y1: p.base, h: p.solid.h === undefined ? Infinity : p.solid.h, name: p.name || 'prop' });
     for (const r of this.rooms) for (const o of (r.obstacles || [])) out.push({ x0: r.x0 + o.x0, x1: r.x0 + o.x1, y0: o.y0 === undefined ? F.top - 20 : o.y0, y1: o.y1, h: o.h === undefined ? Infinity : o.h, name: o.name });
     return out;
+  }
+
+  // SOLID FURNITURE: moves a character's feet from (px, py) to (x, y) at height z without entering an object (feet = a small oval,
+  // FOOT_R across, FOOT_D in depth). Objects lower than z are passed over (a jump). Sliding: if the full move is blocked, the move along
+  // x alone or y alone is tried, so walking diagonally into a desk slides along it. Starting inside one (landing from a jump, a knockback)
+  // pushes the feet out through the nearest side.
+  resolve(px, py, x, y, z = 0) {
+    const obs = this._obs || (this._obs = this.obstacles());
+    const hit = (ax, ay) => obs.find((o) => z < o.h && ax + FOOT_R > o.x0 && ax - FOOT_R < o.x1 && ay + FOOT_D > o.y0 && ay - FOOT_D < o.y1);
+    if (!hit(x, y)) return { x, y };
+    const o = hit(px, py);
+    if (o) {                                                         // already inside: out through the nearest side
+      const d = [[o.x0 - FOOT_R - px, 0], [o.x1 + FOOT_R - px, 0], [0, o.y0 - FOOT_D - py], [0, o.y1 + FOOT_D - py]].sort((a, b) => Math.abs(a[0] + a[1]) - Math.abs(b[0] + b[1]))[0];
+      return { x: px + d[0], y: Math.max(F.top, Math.min(F.bottom, py + d[1])) };
+    }
+    if (!hit(x, py)) return { x, y: py };
+    if (!hit(px, y)) return { x: px, y };
+    return { x: px, y: py };
+  }
+
+  // FURNITURE SPRITES standing on the floor: room.props = [{ src, x, base, scale, solid }] (room-local world units; x = centre,
+  // base = the Y where it touches the floor, scale = world units per image pixel). solid = { w, d, h } adds a collision box
+  // (w across, d in depth ending at base, h tall). They are drawn sorted with the characters by base Y, so a character in front of a desk
+  // covers it and one behind it is covered by it.
+  _loadProps() {
+    this.props = [];
+    for (const r of this.rooms) for (const p of (r.props || [])) {
+      const q = { ...p, x: r.x0 + p.x, img: new Image() };
+      this._pending.push(new Promise((ok) => { q.img.onload = ok; q.img.onerror = () => { console.error('prop failed to load: ' + p.src); ok(); }; }));
+      q.img.src = p.src + '?v=' + VERSION; this.props.push(q);
+    }
+  }
+  // draws the props and the given characters (anything with .y and .draw(ctx)) back to front
+  drawActors(ctx, actors) {
+    const list = [...(this.props || []).map((p) => ({ y: p.base, p })), ...actors.map((a) => ({ y: a.y, a }))].sort((u, v) => u.y - v.y);
+    for (const it of list) {
+      if (it.a) { it.a.draw(ctx); continue; }
+      const p = it.p, im = p.img; if (!im.naturalWidth) continue;
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';      // painted art, drawn once at its own size per frame
+      ctx.drawImage(im, p.x - im.naturalWidth * p.scale / 2, p.base - im.naturalHeight * p.scale, im.naturalWidth * p.scale, im.naturalHeight * p.scale);
+    }
   }
 
   roomAt(x) { return this.rooms.find((r) => x >= r.x0 && x < r.x0 + r.width) || this.rooms[this.rooms.length - 1]; }
@@ -74,7 +117,7 @@ export class Level {
   // slice of it that its part of the level scrolls past. Tracks nobody paints are skipped. A track's canvas uses the densest
   // pixel density of its image art (res = pixels per world unit), so the art is stored exactly as delivered.
   build() {
-    this._pending = [];
+    this._pending = []; this._loadProps();
     for (const t of this.tracks) {
       const arts = this.rooms.map((r) => r.art && r.art[t.id]).filter(Boolean);
       if (!arts.length) { t.canvas = null; continue; }
@@ -85,10 +128,10 @@ export class Level {
       const c = cv.getContext('2d'); c.scale(t.res, t.res);             // from here on everything is in world units
       const edges = this.rooms.map((r) => Math.round(r.x0 * t.speed)); edges.push(wt);
       this.rooms.forEach((room, i) => this._paint(c, t, room, edges[i], edges[i + 1] - edges[i]));
-      t.canvas = cv; t.dof = null; t.view = t.viewDof = null;
+      t.canvas = cv; t.view = null;
     }
     this._ready = false;
-    Promise.all(this._pending).then(() => { this._bakeDof(); this._ready = true; });
+    Promise.all(this._pending).then(() => { this._ready = true; });
   }
 
   // CRISP AT ANY SIZE: the browser would otherwise re-scale the big art every frame with a quality it may lower under load (the background went
@@ -102,23 +145,6 @@ export class Level {
     return out;
   }
 
-  // DEPTH OF FIELD, baked once when the art has loaded: a softened copy of the wall layer whose opacity fades from 1 (high up, far away:
-  // ceiling, windows, skyline) to 0 at Y 340 (the furniture and the floor band stay perfectly sharp). Drawn over the sharp layer = a slight blur
-  // that increases with distance. A blur by shrinking and enlarging with smoothing (works in every browser, no canvas filter needed).
-  _bakeDof() {
-    const t = this.tracks.find((x) => x.id === 'arch');
-    if (!t || !t.canvas) return;
-    const w = t.canvas.width, h = t.canvas.height;
-    const shrink = (src, k) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(src.width / k)); c.height = Math.max(1, Math.round(src.height / k)); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height); return c; };
-    const d = document.createElement('canvas'); d.width = w; d.height = h;
-    const dc = d.getContext('2d'); dc.imageSmoothingEnabled = true; dc.imageSmoothingQuality = 'high';
-    dc.drawImage(shrink(shrink(t.canvas, 2), 2), 0, 0, w, h);                  // 4x down and back up
-    dc.globalCompositeOperation = 'destination-in';
-    const g = dc.createLinearGradient(0, 0, 0, h), r = t.res / h;
-    g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(Math.min(1, 240 * r), 'rgba(0,0,0,1)'); g.addColorStop(Math.min(1, 340 * r), 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    dc.fillStyle = g; dc.fillRect(0, 0, w, h);
-    t.dof = d;
-  }
   _paint(c, t, room, u0, w) {
     const art = room.art && room.art[t.id];
     if (!art || w <= 0) return;
@@ -152,10 +178,9 @@ export class Level {
       ctx.imageSmoothingEnabled = t.smooth; ctx.imageSmoothingQuality = 'high';    // painted art is smoothed; pixel art stays crisp (nearest)
       const maxSx = t.canvas.width / t.res - C.viewW, base = t.speed * camX, b = blur * t.speed;
       const n = b < 0.5 ? 1 : Math.min(7, Math.ceil(b * 1.6) + 1);
-      const dof = this.fx.dof && t.dof;
       const p = this.ppu;
       if (this._ready && p) {
-        if (t.vppu !== p || !t.view || (t.dof && !t.viewDof)) { t.view = this._scaleTo(t.canvas, p / t.res); t.viewDof = t.dof ? this._scaleTo(t.dof, p / t.res) : null; t.vppu = p; }
+        if (t.vppu !== p || !t.view) { t.view = this._scaleTo(t.canvas, p / t.res); t.vppu = p; }
         const tr = ctx.getTransform(), vw = Math.round(C.viewW * p), vh = Math.min(t.view.height, Math.round(C.viewH * p));
         const dx = Math.round(tr.e + camX * p), dy = Math.round(tr.f);
         ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;       // plain 1:1 copy at whole device pixels
@@ -163,7 +188,6 @@ export class Level {
           const sx = Math.max(0, Math.min(t.view.width - vw, Math.round((base + (n > 1 ? (i / (n - 1) - 0.5) * b : 0)) * p)));
           ctx.globalAlpha = 1 / (i + 1);
           ctx.drawImage(t.view, sx, 0, vw, vh, dx, dy, vw, vh);
-          if (dof && t.viewDof) ctx.drawImage(t.viewDof, sx, 0, vw, vh, dx, dy, vw, vh);
         }
         ctx.restore(); continue;
       }
@@ -171,7 +195,6 @@ export class Level {
         const sx = Math.max(0, Math.min(maxSx, base + (n > 1 ? (i / (n - 1) - 0.5) * b : 0)));
         ctx.globalAlpha = 1 / (i + 1);
         ctx.drawImage(t.canvas, sx * t.res, 0, C.viewW * t.res, C.viewH * t.res, camX, 0, C.viewW, C.viewH);
-        if (dof) ctx.drawImage(t.dof, sx * t.res, 0, C.viewW * t.res, C.viewH * t.res, camX, 0, C.viewW, C.viewH);
       }
       ctx.globalAlpha = 1;
     }
@@ -220,8 +243,10 @@ export class Level {
       const A = room.ambient, x0 = room.x0;
       if (this.fx.ao) {                                                // ambient occlusion: a soft dark pool on the floor at the foot of every object
         ctx.save();
-        for (const o of (room.obstacles || [])) {
-          const base = o.base !== undefined ? o.base : o.y1 - 16, cx = x0 + (o.x0 + o.x1) / 2, rx = (o.x1 - o.x0) / 2 + 12;
+        const solid = [...(room.obstacles || []).map((o) => ({ ...o, base: o.base !== undefined ? o.base : o.y1 - 16 })),
+          ...(room.props || []).filter((p) => p.solid).map((p) => ({ x0: p.x - p.solid.w / 2, x1: p.x + p.solid.w / 2, base: p.base - 2, h: p.solid.h === undefined ? Infinity : p.solid.h }))];
+        for (const o of solid) {
+          const base = o.base, cx = x0 + (o.x0 + o.x1) / 2, rx = (o.x1 - o.x0) / 2 + 12;
           ctx.save(); ctx.translate(cx, base + 1); ctx.scale(1, 0.1);
           const g = ctx.createRadialGradient(0, 0, rx * 0.25, 0, 0, rx);
           g.addColorStop(0, 'rgba(14,26,70,0.42)'); g.addColorStop(0.7, 'rgba(14,26,70,0.2)'); g.addColorStop(1, 'rgba(14,26,70,0)');
@@ -397,37 +422,20 @@ export function tempRoom(id, name, width) {
   return { id, name, width, doorRight: { locked: true }, art: { far: farArt, arch: archArt, props: propsArt, fore: foreArt } };
 }
 
-// R01 Quality Department: final art, a single 2000 x 667 px image (assets/levels/r01_quality_department.webp).
-// SCALE: 0.78 world units per image pixel, so furniture is at real size next to a person (132 units = 169 image px): desk ~ 60 units,
-// chair back ~ 78, filing cabinet ~ 100. The room is 2000 * 0.78 = 1560 units wide. y puts the image's bottom edge on the bottom of
-// the view (Y 506.25), which crops the top ~18 px (the very top of the ceiling) and puts the wall / floor line (image y ~484)
-// at Y ~364 and the furniture feet (image y ~491) at Y ~369, which is where CONFIG.floor.top (366) comes from.
-// The window view, furniture and the door are painted into this one image, so for now it is one layer (no parallax in the windows).
-// TWO DOORS (painted in, both shrunk to a real 0.9 x 2.1 m door, 96 x 215 px, foot at image y 497 = world Y ~374, 168 tall = 1.27x a person):
-//   right door: frame x 1840-1935 in the image = world x 1435-1509; left door: frame x 50-145 = world x 39-113. Card readers beside them.
-//   (Which door connects to R02 is decided later; the other is part of the wall for now.)
-const R01_SCALE = 0.78, R01_W = 2000, R01_H = 667;
+// R01 Quality Department: a sharp redraw of the previous art (tools/r01-build.py joins two ChatGPT redraws on a window frame bar),
+// 2677 x 892 px at 0.58274 world units per px = 1560 units wide, the same composition as before, so the furniture boxes along the
+// back wall are unchanged. y puts the image's bottom edge on the bottom of the view (the very top of the ceiling is cropped).
+// The furniture is painted into the art; the obstacle boxes below make it solid.
+const R01_W = 2677, R01_H = 892, R01_SCALE = 1560 / R01_W;
 export function qualityDepartment() {
   return {
-    id: 'R01', name: 'Quality Department', width: Math.round(R01_W * R01_SCALE), doorRight: { locked: true },
+    id: 'R01', name: 'Quality Department', width: 1560, doorRight: { locked: true },
     art: { arch: { src: 'assets/levels/r01_quality_department.webp', scale: R01_SCALE, y: C.viewH - R01_H * R01_SCALE, smooth: true } },
-    // SUNLIGHT SHAFTS from the tall windows (glass spans x 273-1018, Y 80-298). The floor patches painted in the art slant down-left, so the shafts do too.
-    rays: {
-      color: [255, 244, 214], alpha: 0.42, top: 84, bot: 478, dx: -150, floorY: 440, motes: 70,
-      shafts: [{ x: 292, w: 46, a: 0.8 }, { x: 372, w: 34, a: 0.6 }, { x: 436, w: 70, a: 1 }, { x: 540, w: 38, a: 0.7 }, { x: 604, w: 62, a: 0.95 }, { x: 690, w: 44, a: 0.6 }, { x: 760, w: 80, a: 1 }, { x: 866, w: 38, a: 0.7 }, { x: 930, w: 56, a: 0.85 }],
-    },
     // FLOOR: glossy tiles, so the characters get a mirror image under their feet (0 = matte, 1 = mirror).
     reflect: 0.32,
-    // AMBIENT LIFE (world units, measured from the art): ceiling lights (x, y, w), monitor screens, the window glass, and where the sun flares.
-    ambient: {
-      lamps: [{ x: 447, y: 52, w: 175 }, { x: 1009, y: 50, w: 139 }, { x: 1377, y: 50, w: 121 }],
-      monitors: [{ x: 392, y: 264, w: 57, h: 31 }, { x: 755, y: 263, w: 51, h: 31 }],
-      glass: { x0: 273, y0: 80, x1: 1018, y1: 298 },
-      flares: [{ x: 440, y: 98, s: 1 }, { x: 790, y: 92, s: 1.2 }, { x: 960, y: 100, s: 0.8 }],
-    },
-    // SOLID OBJECTS (room-local world units; measured from the art, press B in the game to see the boxes). Everything stands against the
-    // back wall, so each box covers the object's footprint plus a little depth (y1 = the front edge). h = height: a person's full jump
-    // reaches ~115, so desks, chairs, pots and counters can be jumped over; the pillar, the printer and the tall cabinet cannot.
+    // SOLID OBJECTS painted into the back wall art (room-local world units; press B in the game to see the boxes). Each box covers the
+    // object's footprint plus a little depth (y1 = the front edge). h = height: a person's full jump reaches ~115, so desks, chairs,
+    // pots and counters can be jumped over; the pillar, the printer and the tall cabinet cannot.
     obstacles: [
       { name: 'pillar',        x0: 168,  x1: 273,  y1: 392, h: Infinity },
       { name: 'plant pot',     x0: 199,  x1: 242,  y1: 394, h: 45 },
@@ -438,10 +446,8 @@ export function qualityDepartment() {
       { name: 'low cabinet',   x0: 1002, x1: 1127, y1: 386, h: 50 },
       { name: 'counter',       x0: 1197, x1: 1334, y1: 386, h: 55 },
     ],
-    // LIGHT (read from the art): a bright, cool white-blue room (floor ~ rgb 131,165,210, walls ~ 136,173,218, sky ~ 96,173,234).
-    // Sunlight comes through the tall windows on the LEFT (top-left, matching how the sprites are shaded; the bright sun patches are on
-    // the left of the floor), so the rim light is a soft warm white against a cool blue ambient. The floor is bright and glossy, so legs
-    // are shaded less than usual.
+    // LIGHT (read from the art): a bright, cool white-blue room, sunlight from the tall windows on the LEFT, so the rim light is a soft
+    // warm white against a cool blue ambient.
     light: { rim: [255, 242, 208], rimAlpha: 0.6, rimPx: 4, lightX: -1, lightY: -0.5, wash: [92, 148, 232], washAlpha: 0.13, feet: 0.22 },
   };
 }

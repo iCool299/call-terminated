@@ -58,24 +58,7 @@ const level = new Level([qualityDepartment()]);
 const camera = new Camera();
 const player = new Player(450, 430);              // Zee: feet position (world units); the camera follows her
 
-// BLOOM: the bright parts of the picture (windows, lights, sun shafts) glow softly. Skipped where the browser has no canvas filters.
-const bloomA = document.createElement('canvas'), bloomB = document.createElement('canvas');
-const bloomOk = 'filter' in bloomA.getContext('2d');
-function bloomPass() {
-  if (!bloomOk) return;
-  const W = canvas.width, H = canvas.height, aw = Math.max(1, W >> 2), ah = Math.max(1, H >> 2), bw = Math.max(1, W >> 4), bh = Math.max(1, H >> 4);
-  if (bloomA.width !== aw || bloomA.height !== ah) { bloomA.width = aw; bloomA.height = ah; bloomB.width = bw; bloomB.height = bh; }
-  const a = bloomA.getContext('2d'), b = bloomB.getContext('2d');
-  a.setTransform(1, 0, 0, 1, 0, 0); a.clearRect(0, 0, aw, ah); a.imageSmoothingQuality = 'high'; a.filter = 'brightness(0.6) grayscale(1) contrast(10)';
-  a.drawImage(canvas, 0, 0, aw, ah); a.filter = 'none';
-  b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(0, 0, bw, bh); b.imageSmoothingQuality = 'high'; b.drawImage(bloomA, 0, 0, bw, bh);
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = 0.34; ctx.drawImage(bloomB, 0, 0, W, H);
-  ctx.globalAlpha = 0.16; ctx.drawImage(bloomA, 0, 0, W, H);
-  ctx.restore();
-}
-
-let readoutText = '', showSolids = false, fxOn = true, blurLen = 0, prevGx = 0;
+let readoutText = '', showSolids = false, fxOn = true;
 addEventListener('keydown', (e) => {
   if (e.key === 'h' || e.key === 'H') player.hurt(false);                                             // H: test a light hit on Zee (until enemies exist)
   if (e.key === 'g' || e.key === 'G') player.hurt(true);                                              // G: test a knockdown
@@ -89,33 +72,30 @@ function frame(now) {
   const actions = input.consume();
   if (actions.includes('pause')) setPaused(!paused);
   if (!paused) {
-    const b = level.boundsFor(player.x);
+    const b = level.boundsFor(player.x), px = player.x, py = player.y;
     player.update(dt, input.axis, input.run, { x0: b.minX, x1: b.maxX }, actions.includes('jump'), actions.includes('roll'), actions.includes('kick') ? 'kick' : actions.includes('attack') ? 'punch' : false, input.held('attack'));
+    const p = level.resolve(px, py, player.x, player.y, player.z || 0); player.x = p.x; player.y = p.y;    // furniture is solid (low pieces can be jumped)
   }
   camera.update(player.x, player.face, dt, level.width, ppu);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height);
   let sh = 0; if (player.shake > 0) { player.shake -= dt; sh = Math.sin(now * 0.09) * 3 * ppu * Math.max(0, player.shake) / 0.12; }   // impact shake
   ctx.setTransform(ppu, 0, 0, ppu, -camera.px + sh, sh * 0.5);
-  const camV = Math.abs(camera.gx - prevGx) * (1 / 60) / Math.max(dt, 1 / 240); prevGx = camera.gx;
-  const target = fxOn ? Math.min(11, camV * 2.4) : 0;
-  blurLen += (target - blurLen) * Math.min(1, dt * (target > blurLen ? 16 : 7));
   level.setScale(ppu);
-  level.drawBack(ctx, camera.gx, blurLen);
+  level.drawBack(ctx, camera.gx);
   level.drawAmbient(ctx, now / 1000, camera.gx);
   level.drawLight(ctx, now / 1000, camera.gx);
-  player.draw(ctx);
-  level.drawFront(ctx, camera.gx, blurLen);
+  level.drawActors(ctx, [player]);                 // furniture and characters, back to front by depth
+  level.drawFront(ctx, camera.gx);
   if (showSolids) {
     ctx.save(); ctx.font = '9px sans-serif';
     for (const o of level.obstacles()) {
       ctx.fillStyle = o.h === Infinity ? 'rgba(255,40,40,0.35)' : 'rgba(255,200,0,0.35)'; ctx.fillRect(o.x0, o.y0, o.x1 - o.x0, o.y1 - o.y0);
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.strokeRect(o.x0, o.y0, o.x1 - o.x0, o.y1 - o.y0);
-      ctx.fillStyle = '#fff'; ctx.fillText(`${o.name} h${o.h === Infinity ? 'âˆž' : o.h}`, o.x0 + 3, o.y1 - 3);
+      ctx.fillStyle = '#fff'; ctx.fillText(`${o.name} h${o.h === Infinity ? 'solid' : o.h}`, o.x0 + 3, o.y1 - 3);
     }
     ctx.restore();
   }
-  if (level.fx.bloom) bloomPass();
   const text = `zee x ${Math.round(player.x)} y ${Math.round(player.y)} ${player.anim} | v${VERSION}`;
   if (text !== readoutText) { readoutText = text; $('readout').textContent = text; }
   requestAnimationFrame(frame);
