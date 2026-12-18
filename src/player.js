@@ -20,7 +20,7 @@ const ANIMS = {
   run:    { src: 'assets/characters/zee/zee_run_right.png',    frames: 8,  fps: 14, loop: true },   // run cycle (tools/run-build.ps1, sprites/zee/run7): one ChatGPT run sheet drawn from idle (top row: contact, down, passing, flight) plus single-frame arm edits (fresh chat each) so the arms swing: near arm back, back, passing, forward, forward, forward, passing, back; ONE uniform scale for all frames (head tops 52-57 vs idle 57), flight frames 4 and 8 off the floor; frame 3/7 (p_pass) re-edited so only one fist shows; colour pipeline to idle
   jump:   { src: 'assets/characters/zee/zee_jump_right.png',   frames: 4,  fps: 1,  loop: false },  // jump from idle (sprites/zee/jump2: ChatGPT edits of idle -> edit-frame -> hair-match -> part-match): frame picked by the jump phase, not by time
   roll:   { src: 'assets/characters/zee/zee_roll_right.png',   frames: 8,  fps: 1,  loop: false },  // dodge roll (tools/roll-reference.ps1 -> ChatGPT -> tools/run-cycle.ps1 -CenterBox -> tools/hair-match.ps1 -Full 3,4,5): frame picked by roll time
-  combo:  { src: 'assets/characters/zee/zee_combo_right.png', frames: 28, fps: 1, loop: false },  // combos (power punch 24-27: charge, release, held hit (rear hand, edited from the cross frame via sprites/zee/combo_c/cross_ref.png), recover; run attack 16-20 (sprites/zee/dash, tools/run-build.ps1 at the run's scale so she is as tall as idle): two run frames as wind-up and smear, held dash punch, punching arm pulling back (ChatGPT edits of run frame c0), guard = idle frame 0; jump kick 21-23: tuck, snap, held kick, drawn in a fresh ChatGPT chat from idle_edit_base.png so her look stays exact), jab/cross/uppercut/kick redrawn from idle (sprites/zee/redo/f; edit-frame -Scale 1.04) then the colour pipeline; guard frames 2, 6, 10, 20, 27 are idle frame 0 so every move ends at full height, posed the beat 'em up way: wind-up, smear, held hit, recover. jab 0-2 (smear, hit, recover), cross 3-6 (wind-up, smear, hit, recover), uppercut 7-10 (crouch, smear, hit, recover), kick 11-15 (wind-up, knee snap, smear, hit, landing)
+  combo:  { src: 'assets/characters/zee/zee_combo_right.png', frames: 29, fps: 1, loop: false },  // combos (power punch 24-28 (sprites/zee/power: one 4-frame ChatGPT sheet from idle_edit_base.png, top row cut to q_* canvases, tools/run-build.ps1 -Height 255, head tops 52-54 vs idle 56): coil (twisted away, rear fist behind the hip, lead hand open and aiming), full charge (tighter coil, held), step in (front knee up, rear fist at the chest), impact (rear arm straight across the chest, lead fist tucked, back heel up), guard = idle frame 0; run attack 16-20 (sprites/zee/dash, tools/run-build.ps1 at the run's scale so she is as tall as idle): two run frames as wind-up and smear, held dash punch, punching arm pulling back (ChatGPT edits of run frame c0), guard = idle frame 0; jump kick 21-23: tuck, snap, held kick, drawn in a fresh ChatGPT chat from idle_edit_base.png so her look stays exact), jab/cross/uppercut/kick redrawn from idle (sprites/zee/redo/f; edit-frame -Scale 1.04) then the colour pipeline; guard frames 2, 6, 10, 20, 28 are idle frame 0 so every move ends at full height, posed the beat 'em up way: wind-up, smear, held hit, recover. jab 0-2 (smear, hit, recover), cross 3-6 (wind-up, smear, hit, recover), uppercut 7-10 (crouch, smear, hit, recover), kick 11-15 (wind-up, knee snap, smear, hit, landing)
   // hurt (sprites/zee/redo/h, ChatGPT edits of idle_edit_base.png -> tools/edit-frame.ps1 -CellW 400 -> colour pipeline; frame 9 = idle frame 0):
   // 400 px cells so lying down fits. hit 0 impact, 1 flinch, 2 recover; knockdown 3 knocked back, 4 falling, 5 lands, 6 lying, 7 sits up, 8 kneels, 9 rising -> idle frame 0
   hurt:   { src: 'assets/characters/zee/zee_hurt_right.png',   frames: 10,  fps: 1,  loop: false, w: 400 },
@@ -51,11 +51,12 @@ const KICK = { f: [11, 12, 13, 14, 15], t: [0.07, 0.05, 0.04, 0.16, 0.08], imp: 
 const RUNATK = { f: [16, 17, 18, 19, 20], t: [0.05, 0.05, 0.16, 0.08, 0.08], imp: 18, step: 60, exit: [] };
 // air attack: J or K in the air = flying jump kick (tuck, snap, then the kick held until she lands; landing uses the jump frames)
 const AIRK = { f: [21, 22, 23], t: [0.05, 0.05] };
-// power punch: a J press from the guard waits up to CHARGE.tap s: let go = the normal jab (starts on release), still held =
-// the low charge pose (cell 24, no jab) for as long as J is held (up to CHARGE.max s); release = release, big held hit
-// with a longer, stronger shake, recover
-const CHARGE = { f: 24, tap: 0.14, max: 1.5 };
-const POWER = { f: [25, 26, 27], t: [0.05, 0.22, 0.1], imp: 26, step: 16, exit: [], shake: 0.22 };
+// power punch ("coiled spring"): a J press from the guard waits up to CHARGE.tap s: let go = the normal jab (starts on
+// release), still held = she coils (cell 24 for CHARGE.coilT s), then holds the charge pose (cell 25) for as long as J is
+// held (up to CHARGE.max s), trembling and glowing more as the charge builds (draw()), with one white flash when it is full
+// (CHARGE.full s); release = big step in (front knee up, fist at the chest), held impact with a strong shake, then idle frame 0
+const CHARGE = { coil: 24, f: 25, coilT: 0.1, tap: 0.14, full: 0.8, max: 1.5 };
+const POWER = { f: [26, 27, 28], t: [0.07, 0.26, 0.12], imp: 27, step: 26, exit: [], shake: 0.28 };
 // getting hurt: f = hurt strip frame, t = seconds on it, d = how far she is pushed back (world units, before SIZE), z = height of the arc
 const HURT = { f: [0, 1, 2], t: [0.06, 0.16, 0.12], d: [6, 8, 2] };
 const KNOCK = { f: [3, 4, 5, 6, 7, 8, 9], t: [0.16, 0.2, 0.1, 0.45, 0.18, 0.16, 0.12], d: [30, 38, 10, 0, 0, 0, 0], z: 34 };   // z arc over frames 0-1, lands on 2
@@ -74,12 +75,13 @@ export class Player {
   set(anim) { if (this.anim !== anim) { this.anim = anim; this.t = 0; } }
   update(dt, axis, run, bounds, jump = false, roll = false, attack = false, held = false) {
     this.held = held;                              // J still down (power punch charge)
+    if (this.flash > 0) this.flash -= dt;         // full-charge white flash (draw())
     if (this.hs) { this.updateHurt(dt, bounds); return; }   // hurt: no control until she is back in her guard
     const moving = Math.abs(axis.x) > 0.05 || Math.abs(axis.y) > 0.05;
     if (this.pendJ !== undefined) {               // J pressed: tap (jab) or hold (power charge)?
       this.pendJ += dt; if (roll || jump) this.pendJ = undefined;
       else if (!held) { this.pendJ = undefined; this.startCombo(axis, bounds, 'punch'); return; }
-      else if (this.pendJ >= CHARGE.tap) { this.pendJ = undefined; this.attacking = true; this.anim = 'combo'; this.t = 0; this.still = 0; this.queued = []; this.h = COMBO[0]; this.charging = 0; this.cf = CHARGE.f; return; }
+      else if (this.pendJ >= CHARGE.tap) { this.pendJ = undefined; this.attacking = true; this.anim = 'combo'; this.t = 0; this.still = 0; this.queued = []; this.h = COMBO[0]; this.charging = 0; this.cf = CHARGE.coil; return; }
       else return; }
     if (this.attacking) {
       if (attack) this.queued.push(attack);    // presses are kept in order, so fast mashing still chains every hit
@@ -148,7 +150,7 @@ export class Player {
   }
   updateCombo(dt, bounds) {
     if (this.charging !== undefined) {             // power punch: hold to charge, release to punch
-      if (this.held && this.charging < CHARGE.max) { this.charging += dt; this.cf = CHARGE.f; return; }
+      if (this.held && this.charging < CHARGE.max) { const c0 = this.charging; this.charging += dt; this.cf = this.charging < CHARGE.coilT ? CHARGE.coil : CHARGE.f; if (c0 < CHARGE.full && this.charging >= CHARGE.full) this.flash = 0.12; return; }
       this.charging = undefined; this.h = POWER; this.hit = COMBO.length - 1; this.ct = 0; this.queued = []; this.cf = POWER.f[0];   // released: punch
       return; }
     if (this.exitT !== undefined) {                 // stepping back to the guard
@@ -201,7 +203,11 @@ export class Player {
     ctx.save(); ctx.translate(this.x, this.y - (this.z || 0)); ctx.scale(this.face * S, S);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     const cw = (!air && ANIMS[this.anim].w) || CELL_W;   // the hurt strip has wider cells
-    ctx.drawImage(im, f * cw, 0, cw, CELL_H, -cw / 2, -FEET_Y, cw, CELL_H);
+    const ch = this.anim === 'combo' && this.charging !== undefined && this.charging >= CHARGE.coilT ? Math.min(1, this.charging / CHARGE.full) : 0;   // charge level 0..1
+    const dx = ch ? (Math.sin(this.charging * 95) > 0 ? 1 : -1) * (0.6 + 1.6 * ch) : 0;   // tremble, stronger as the charge builds
+    ctx.drawImage(im, f * cw, 0, cw, CELL_H, -cw / 2 + dx, -FEET_Y, cw, CELL_H);
+    const glow = ch * 0.22 * (0.65 + 0.35 * Math.sin(this.charging * 16)) + (this.flash > 0 ? 0.75 * this.flash / 0.12 : 0);
+    if (glow > 0.01) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, glow); ctx.drawImage(im, f * cw, 0, cw, CELL_H, -cw / 2 + dx, -FEET_Y, cw, CELL_H); }   // power glow: the sprite added onto itself
     ctx.restore();
   }
 }
