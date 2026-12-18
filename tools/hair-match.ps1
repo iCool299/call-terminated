@@ -4,11 +4,11 @@
 # Master = idle strip frame 0. Edits the strip in place.
 param([Parameter(Mandatory)][string]$Strip, [int]$CellW = 300, [int[]]$Full = @(), [switch]$Pocket)   # -Pocket: also paints ChatGPT's on-and-off reddish pants pocket patch in the pants colour   # -Full 3,4,5: frames (1-based) searched top to bottom, for upside-down poses
 Add-Type -AssemblyName System.Drawing
-if (-not ('HairMatch3' -as [type])) {
+if (-not ('HairMatch4' -as [type])) {
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
 using System; using System.Collections.Generic; using System.Drawing; using System.Drawing.Imaging; using System.Runtime.InteropServices;
-public static class HairMatch3 {
-  static bool Hair(int r,int g,int b){ return r>70 && r>b+35 && g<r*0.5; }   /* dark wine-brown hair (master ~108,23,34; drawings ~150,60,50); skin has g >= 0.6 r */
+public static class HairMatch4 {
+  static bool Hair(int r,int g,int b){ return r>70 && r>b+35 && g<r*0.58; }   /* dark wine-brown hair (master ~108,23,34; drawings ~150,60,50); skin has g >= 0.6 r */
   static bool Denim(int r,int g,int b){ return b>r+40 && b>100; }
   static byte[] Get(Bitmap bm,out BitmapData d){ d=bm.LockBits(new Rectangle(0,0,bm.Width,bm.Height),ImageLockMode.ReadWrite,PixelFormat.Format32bppArgb); var a=new byte[d.Stride*bm.Height]; Marshal.Copy(d.Scan0,a,0,a.Length); return a; }
   // hair pixel list of one cell: (index, luminance)
@@ -38,4 +38,4 @@ $m = New-Object System.Drawing.Bitmap (Join-Path $root 'assets\characters\zee\ze
 $m0 = $m.Clone((New-Object System.Drawing.Rectangle 0, 0, $CellW, $m.Height), [System.Drawing.Imaging.PixelFormat]::Format32bppArgb); $m.Dispose()
 $src = New-Object System.Drawing.Bitmap $Strip; $s = New-Object System.Drawing.Bitmap $src.Width, $src.Height, ([System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
 $g = [System.Drawing.Graphics]::FromImage($s); $g.DrawImage($src, 0, 0, $src.Width, $src.Height); $g.Dispose(); $src.Dispose()
-[HairMatch3]::Run($m0, $s, $CellW, [int[]]$Full, [bool]$Pocket); $s.Save($Strip); $s.Dispose()
+[HairMatch4]::Run($m0, $s, $CellW, [int[]]$Full, [bool]$Pocket); $s.Save($Strip); $s.Dispose()

@@ -7,7 +7,7 @@
 // feet half apart) so stance -> walk and walk -> stance never pop; walk starts on its contact frame, idle on frame 0.
 // run (tools/run-reference.ps1 -> ChatGPT -> tools/run-cycle.ps1): an 8-frame run cycle drawn by ChatGPT over a pose
 // reference (contact, down, push-off, airborne, both legs), used as drawn: one scale, feet on the floor, hair recoloured to the master colours (tools/hair-match.ps1). Shift runs; walk <-> run switch on the next frame.
-import { CONFIG } from './config.js?v=202612152230';
+import { CONFIG } from './config.js?v=202612181530';
 
 const CELL_W = 300, CELL_H = 320, FEET_Y = 308, FIG_H = 267.3;
 const SIZE = 1.3;                                     // her size vs the office (1.3 = about 80% of a door's height); the art is only scaled, never redrawn
@@ -17,11 +17,11 @@ const ANIMS = {
   idle:   { src: 'assets/characters/zee/zee_idle_right.png',   frames: 48, fps: 12, loop: true },
   makeup: { src: 'assets/characters/zee/zee_makeup_right.png', frames: 83, fps: 10, loop: false },
   walk:   { src: 'assets/characters/zee/zee_walk_right.png',   frames: 24, fps: 12, loop: true },   // 8 hand-style key poses per step cycle (tools/walk-rig.ps1 -Keys): 3 cycles with one blink, 84.4 units per cycle, 12 fps -> 127 units/s, so the planted foot stays still
-  run:    { src: 'assets/characters/zee/zee_run_right.png',    frames: 8,  fps: 14, loop: true },   // run cycle (tools/run-cycle.ps1): contact, down, push-off, airborne x2
-  jump:   { src: 'assets/characters/zee/zee_jump_right.png',   frames: 9,  fps: 1,  loop: false },  // jump (tools/jump-reference.ps1 -> ChatGPT -> tools/run-cycle.ps1 -Dir sprites\zee\jump -Air 3,4,5,6 -Lift 0 -> tools/hair-match.ps1): frame picked by the jump phase, not by time
+  run:    { src: 'assets/characters/zee/zee_run_right.png',    frames: 8,  fps: 14, loop: true },   // run cycle: ChatGPT edits of idle (sprites/zee/redo/r) -> edit-frame -Scale 0.93 -> colour pipeline (white-match, seam-fix, part-match, pants-match, hair-match, skin-match)
+  jump:   { src: 'assets/characters/zee/zee_jump_right.png',   frames: 4,  fps: 1,  loop: false },  // jump from idle (sprites/zee/jump2: ChatGPT edits of idle -> edit-frame -> hair-match -> part-match): frame picked by the jump phase, not by time
   roll:   { src: 'assets/characters/zee/zee_roll_right.png',   frames: 8,  fps: 1,  loop: false },  // dodge roll (tools/roll-reference.ps1 -> ChatGPT -> tools/run-cycle.ps1 -CenterBox -> tools/hair-match.ps1 -Full 3,4,5): frame picked by roll time
-  combo:  { src: 'assets/characters/zee/zee_combo_right.png', frames: 28, fps: 1, loop: false },  // combos (power punch 24-27: charge, release, held hit (rear hand, edited from the cross frame via sprites/zee/combo_c/cross_ref.png), recover; run attack 16-20: lean-in, lunge, held dash punch, rise, guard; jump kick 21-23: tuck, snap, held kick, drawn in a fresh ChatGPT chat from idle_edit_base.png so her look stays exact), each frame a ChatGPT edit of idle frame 0 (tools/edit-frame.ps1, then tools/foot-align.ps1), posed the beat 'em up way: wind-up, smear, held hit, recover. jab 0-2 (smear, hit, recover), cross 3-6 (wind-up, smear, hit, recover), uppercut 7-10 (crouch, smear, hit, recover), kick 11-15 (wind-up, knee snap, smear, hit, landing)
-  // hurt (sprites/zee/hurt, fresh ChatGPT chat from idle_edit_base.png -> tools/edit-frame.ps1 -CellW 400 -> hair-match, part-match):
+  combo:  { src: 'assets/characters/zee/zee_combo_right.png', frames: 28, fps: 1, loop: false },  // combos (power punch 24-27: charge, release, held hit (rear hand, edited from the cross frame via sprites/zee/combo_c/cross_ref.png), recover; run attack 16-20: lean-in, lunge, held dash punch, rise, guard; jump kick 21-23: tuck, snap, held kick, drawn in a fresh ChatGPT chat from idle_edit_base.png so her look stays exact), jab/cross/uppercut/kick/run attack redrawn from idle (sprites/zee/redo/f, redo/ra; edit-frame -Scale 1.04) then the colour pipeline; guard frames 2, 6, 10, 20, 27 are idle frame 0 so every move ends at full height, posed the beat 'em up way: wind-up, smear, held hit, recover. jab 0-2 (smear, hit, recover), cross 3-6 (wind-up, smear, hit, recover), uppercut 7-10 (crouch, smear, hit, recover), kick 11-15 (wind-up, knee snap, smear, hit, landing)
+  // hurt (sprites/zee/redo/h, ChatGPT edits of idle_edit_base.png -> tools/edit-frame.ps1 -CellW 400 -> colour pipeline; frame 9 = idle frame 0):
   // 400 px cells so lying down fits. hit 0 impact, 1 flinch, 2 recover; knockdown 3 knocked back, 4 falling, 5 lands, 6 lying, 7 sits up, 8 kneels, 9 rising -> idle frame 0
   hurt:   { src: 'assets/characters/zee/zee_hurt_right.png',   frames: 10,  fps: 1,  loop: false, w: 400 },
   // bridge: the last cell of the walk strip (guard lowering, feet half apart) shown briefly between the stance and the walk
@@ -33,7 +33,7 @@ const BRIDGE = 0.12;                                  // seconds on the bridge p
 // jump: crouch on the ground, launch, fly under gravity, land in a crouch and stand up. Height z is drawn above the
 // floor shadow; she can still steer left/right in the air. Strip frames: 0 crouch, 1 take-off, 2 rising, 3 top,
 // 4 falling, 5 reaching down, 6 landing crouch, 7 rising with fists coming up, 8 almost the guard stance -> idle frame 0.
-const JUMP = { h: 62 * SIZE, up: 0.33, crouch: 0.09, takeoff: 0.07, land: 0.09, rise: 0.08, guard: 0.08 };
+const JUMP = { h: 62 * SIZE, up: 0.33, crouch: 0, takeoff: 0.06, land: 0.05 };   // no crouch: she leaves the ground from idle. frames 0 take-off, 1 rising, 2 top, 3 falling/landing
 JUMP.v = 2 * JUMP.h / JUMP.up; JUMP.g = JUMP.v / JUMP.up;
 // dodge roll: seconds on each frame (crouch, dive, roll x3, feet land, rising, almost guard -> idle frame 0) and how far
 // she travels on it (world units, forward); 0.55 s and 120 units in all.
@@ -68,7 +68,7 @@ export class Player {
     this.anim = 'idle'; this.t = 0; this.still = 0;
     this.img = {};
     this.ready = Promise.all(Object.entries(ANIMS).map(([k, a]) => new Promise((ok, bad) => {
-      const im = new Image(); im.onload = () => ok(); im.onerror = () => bad(new Error(a.src)); im.src = a.src + '?v=202612152230'; this.img[k] = im; })));
+      const im = new Image(); im.onload = () => ok(); im.onerror = () => bad(new Error(a.src)); im.src = a.src + '?v=202612181530'; this.img[k] = im; })));
   }
   frame() { if (this.anim === 'hurt') return this.hf; if (this.anim === 'jump') return this.jf; if (this.anim === 'roll') return this.rf; if (this.anim === 'combo') return this.cf; const a = ANIMS[this.anim]; const f = Math.floor(this.t * a.fps); return a.loop ? f % a.frames : Math.min(f, a.frames - 1); }
   set(anim) { if (this.anim !== anim) { this.anim = anim; this.t = 0; } }
@@ -182,13 +182,13 @@ export class Player {
       this.vz -= JUMP.g * dt; this.z = Math.max(0, this.z + this.vz * dt);
       if (this.jp === 'takeoff' && this.jt >= JUMP.takeoff) this.jp = 'air';
       const v = this.vz / JUMP.v;                     // 1 at launch, 0 at the top, -1 at landing speed
-      this.jf = this.jp === 'takeoff' ? 1 : v > 0.35 ? 2 : v > -0.3 ? 3 : v > -0.7 ? 4 : 5;
+      this.jf = this.jp === 'takeoff' || v > 0.55 ? 0 : v > 0.2 ? 1 : v > -0.35 ? 2 : 3;
       if (this.ak !== undefined) { this.ak += dt; const k = this.ak < AIRK.t[0] ? 0 : this.ak < AIRK.t[0] + AIRK.t[1] ? 1 : 2; if (k === 2 && this.akf !== 2) this.shake = 0.12; this.akf = k; }
       if (this.z <= 0 && this.vz < 0) { this.z = 0; this.vz = 0; this.jp = 'land'; this.jt = 0; this.ak = undefined; this.akf = undefined; }
     }
-    if (this.jp === 'land') { this.jf = this.jt < JUMP.land ? 6 : this.jt < JUMP.land + JUMP.rise ? 7 : 8; if (this.jt >= JUMP.land + JUMP.rise + JUMP.guard) {
+    if (this.jp === 'land') { this.jf = 3; if (this.jt >= JUMP.land) {
       this.jp = null; this.z = 0; const moving = Math.abs(axis.x) > 0.05 || Math.abs(axis.y) > 0.05;
-      if (moving) { this.anim = run ? 'run' : 'walk'; this.t = 0; } else { this.anim = 'idle'; this.t = 0; this.still = 0; } } }   // frame 8 leads straight into idle frame 0
+      if (moving) { this.anim = run ? 'run' : 'walk'; this.t = 0; } else { this.anim = 'idle'; this.t = 0; this.still = 0; } } }   // landing frame leads straight into idle frame 0
   }
   draw(ctx) {
     const air = this.anim === 'jump' && this.akf !== undefined;   // jump kick: drawn from the combo strip

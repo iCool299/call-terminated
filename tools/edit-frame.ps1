@@ -3,7 +3,7 @@
 # fixed mapping for every frame: canvas px / (W/1024) - offset, / 3. No per-frame size guessing: each frame is exactly
 # idle's scale. Green keyed out, loose bits dropped, then feet put on y 308 (the edit may drift a few px). -Files in order
 # -> a 300x320-cell strip. Run tools/hair-match.ps1 and tools/part-match.ps1 on the result for exact idle colours.
-param([Parameter(Mandatory)][string[]]$Files, [Parameter(Mandatory)][string]$Out, [string]$Dir = 'sprites\zee\combo_c', [int]$FeetY = 308, [switch]$NoFeet, [int[]]$Shift = @(), [int]$CellW = 300)   # -CellW: wider cells (centred like the 300 ones) for poses longer than she is tall, e.g. lying down   # -Shift: whole-pixel x shift per frame (no scaling), for a lunge that would run off the cell edge
+param([Parameter(Mandatory)][string[]]$Files, [Parameter(Mandatory)][string]$Out, [string]$Dir = 'sprites\zee\combo_c', [int]$FeetY = 308, [switch]$NoFeet, [int[]]$Shift = @(), [int]$CellW = 300, [double[]]$Scale = @())   # -Scale: uniform size factor per frame (from tools/head-scale.ps1), about the cell centre; never non-uniform   # -CellW: wider cells (centred like the 300 ones) for poses longer than she is tall, e.g. lying down   # -Shift: whole-pixel x shift per frame (no scaling), for a lunge that would run off the cell edge
 Add-Type -AssemblyName System.Drawing
 if (-not ('EditFrame1' -as [type])) {
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
@@ -24,6 +24,7 @@ $k = 0; foreach ($f in $Files) { $src = [System.Drawing.Bitmap]::FromFile((Join-
   $gg = [System.Drawing.Graphics]::FromImage($b); $gg.DrawImage($src, 0, 0, $src.Width, $src.Height); $gg.Dispose(); $src.Dispose(); $bot = [EditFrame1]::Clean($b)
   $u = $b.Width / 1024 * 3   # canvas px per strip px
   $dx = $k * $CellW + ($CellW - 300) / 2 - (62 * $b.Width / 1024) / $u + $(if ($k -lt $Shift.Count) { $Shift[$k] } else { 0 }); $dy = - (40 * $b.Width / 1024) / $u
+  $sc = $(if ($k -lt $Scale.Count) { $Scale[$k] } else { 1.0 }); $cx = $k * $CellW + $CellW / 2; $dx = $cx + ($dx - $cx) * $sc; $u = $u / $sc
   if (-not $NoFeet) { $dy = $FeetY - ($bot + 1) / $u }
   $g.SetClip([System.Drawing.Rectangle]::new($k * $CellW, 0, $CellW, 320)); $g.DrawImage($b, [System.Drawing.RectangleF]::new($dx, $dy, $b.Width / $u, $b.Height / $u)); $g.ResetClip(); $b.Dispose()
   "{0,2} {1}: canvas {2}, feet {3:0.0} -> {4}" -f $k, $f, $b.Width, ((($bot + 1) / $u) + (- (40 * 1) / 3)), $FeetY; $k++ }
