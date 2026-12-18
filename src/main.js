@@ -1,11 +1,11 @@
 ﻿// Game shell: runs the loop and draws the office level. There are no characters for now: the arrow keys / WASD (or the touch
 // stick) move the view along the level. Pause on Esc or the pause button.
-import { CONFIG } from './config.js?v=202612181530';
-import { VERSION } from './assets.js?v=202612181530';
-import { Input } from './input.js?v=202612181530';
-import { Level, qualityDepartment } from './level.js?v=202612181530';
-import { Camera } from './camera.js?v=202612181530';
-import { Player } from './player.js?v=202612181530';
+import { CONFIG } from './config.js?v=202612182330';
+import { VERSION } from './assets.js?v=202612182330';
+import { Input } from './input.js?v=202612182330';
+import { Level, qualityDepartment } from './level.js?v=202612182330';
+import { Camera } from './camera.js?v=202612182330';
+import { Player } from './player.js?v=202612182330';
 
 const { w: W, h: H } = CONFIG.view;
 const canvas = document.getElementById('game');

@@ -2,7 +2,7 @@
 // are visible and rendered into the 640 x 360 screen. The camera follows a point horizontally (with a little look-ahead in the
 // direction of travel) and is clamped to the level. It never scrolls vertically: the world is exactly one screen tall.
 // (There are no characters for now: the view point is moved by the player's input, see main.js.)
-import { CONFIG } from './config.js?v=202612181530';
+import { CONFIG } from './config.js?v=202612182330';
 
 export class Camera {
   constructor() { this.x = 0; this.px = 0; this.gx = 0; this.look = 0; this.ready = false; }

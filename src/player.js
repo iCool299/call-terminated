@@ -7,7 +7,7 @@
 // feet half apart) so stance -> walk and walk -> stance never pop; walk starts on its contact frame, idle on frame 0.
 // run (tools/run-reference.ps1 -> ChatGPT -> tools/run-cycle.ps1): an 8-frame run cycle drawn by ChatGPT over a pose
 // reference (contact, down, push-off, airborne, both legs), used as drawn: one scale, feet on the floor, hair recoloured to the master colours (tools/hair-match.ps1). Shift runs; walk <-> run switch on the next frame.
-import { CONFIG } from './config.js?v=202612181530';
+import { CONFIG } from './config.js?v=202612182330';
 
 const CELL_W = 300, CELL_H = 320, FEET_Y = 308, FIG_H = 267.3;
 const SIZE = 1.3;                                     // her size vs the office (1.3 = about 80% of a door's height); the art is only scaled, never redrawn
@@ -69,7 +69,7 @@ export class Player {
     this.anim = 'idle'; this.t = 0; this.still = 0;
     this.img = {};
     this.ready = Promise.all(Object.entries(ANIMS).map(([k, a]) => new Promise((ok, bad) => {
-      const im = new Image(); im.onload = () => ok(); im.onerror = () => bad(new Error(a.src)); im.src = a.src + '?v=202612181530'; this.img[k] = im; })));
+      const im = new Image(); im.onload = () => ok(); im.onerror = () => bad(new Error(a.src)); im.src = a.src + '?v=202612182330'; this.img[k] = im; })));
   }
   frame() { if (this.anim === 'hurt') return this.hf; if (this.anim === 'jump') return this.jf; if (this.anim === 'roll') return this.rf; if (this.anim === 'combo') return this.cf; const a = ANIMS[this.anim]; const f = Math.floor(this.t * a.fps); return a.loop ? f % a.frames : Math.min(f, a.frames - 1); }
   set(anim) { if (this.anim !== anim) { this.anim = anim; this.t = 0; } }
