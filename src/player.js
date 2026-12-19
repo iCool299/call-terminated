@@ -45,8 +45,12 @@ const COMBO = [
   { f: [3, 4, 5, 6], t: [0.08, 0.04, 0.13, 0.07], imp: 5, step: 9, exit: [] },  // cross: wind-up, smear, held hit, recover
   { f: [7, 8, 9, 10], t: [0.09, 0.04, 0.15, 0.08], imp: 9, step: 7, exit: [] }, // uppercut to the chin: crouch, smear, held hit, recover
 ];
-// combo B finisher: K as the third press (J J K) throws the near-leg roundhouse kick instead of the uppercut
+// the near-leg roundhouse kick: the 4th hit of the chain (see CHAIN)
 const KICK = { f: [11, 12, 13, 14, 15], t: [0.07, 0.05, 0.04, 0.16, 0.08], imp: 14, step: 6, exit: [] };  // wind-up, knee snap, smear, held roundhouse, landing
+// ONE BUTTON: every attack press during a hit queues the next move of the chain, jab -> cross -> uppercut -> roundhouse kick -> jab ... with
+// no pause, so a long string of hits flows on for as long as the player keeps pressing (K does the same as J). After the dash punch or
+// the power punch the chain carries on from the jab. this.streak counts the hits in a row (main.js turns it into motion blur).
+const CHAIN = [COMBO[0], COMBO[1], COMBO[2], KICK];
 // run attack: J while running = a lunging dash punch that carries her run forward (no chain after it)
 const RUNATK = { f: [16, 17, 18, 19, 20], t: [0.05, 0.05, 0.16, 0.08, 0.08], imp: 18, step: 60, exit: [] };
 // air attack: J or K in the air = flying jump kick (tuck, snap, then the kick held until she lands; landing uses the jump frames)
@@ -67,6 +71,7 @@ export class Player {
   constructor(x, y) {
     this.x = x; this.y = y; this.face = 1;
     this.anim = 'idle'; this.t = 0; this.still = 0;
+    this.maxHp = 100; this.hp = 100;                 // health (no game over yet: the test hits H / G stop at 1)
     this.img = {};
     this.ready = Promise.all(Object.entries(ANIMS).map(([k, a]) => new Promise((ok, bad) => {
       const im = new Image(); im.onload = () => ok(); im.onerror = () => bad(new Error(a.src)); im.src = a.src + '?v=202612182330'; this.img[k] = im; })));
@@ -84,7 +89,7 @@ export class Player {
       else if (this.pendJ >= CHARGE.tap) { this.pendJ = undefined; this.attacking = true; this.anim = 'combo'; this.t = 0; this.still = 0; this.queued = []; this.h = COMBO[0]; this.charging = 0; this.cf = CHARGE.coil; return; }
       else return; }
     if (this.attacking) {
-      if (attack) this.queued.push(attack);    // presses are kept in order, so fast mashing still chains every hit
+      if (attack && this.queued.length < 1) this.queued.push(attack);    // one press is buffered: each press = one more hit, so letting go ends the chain right away
       if (roll) { this.attacking = false; this.exitT = undefined; this.charging = undefined; }        // a roll cancels the punch
       else { this.updateCombo(dt, bounds); return; } }
     else if (attack && !this.jp && !this.rolling) {
@@ -128,9 +133,10 @@ export class Player {
   }
   // hit from the front (dir = side the hit comes from: 1 right, -1 left); heavy = knocked down
   hurt(heavy = false, dir = this.face) {
+    this.hp = Math.max(1, this.hp - (heavy ? 25 : 10));
     if (this.hs === KNOCK) return;                 // already going down
     this.face = dir; this.hs = heavy ? KNOCK : HURT; this.ht = 0; this.hf = this.hs.f[0];
-    this.attacking = false; this.exitT = undefined; this.charging = undefined; this.pendJ = undefined;
+    this.attacking = false; this.exitT = undefined; this.charging = undefined; this.pendJ = undefined; this.streak = 0;
     this.rolling = false; this.jp = null; this.ak = undefined; this.akf = undefined; this.z = 0;
     this.anim = 'hurt'; this.t = 0; this.still = 0; this.shake = heavy ? 0.18 : 0.1;
   }
@@ -145,13 +151,13 @@ export class Player {
   }
   startCombo(axis, bounds, attack) {             // first hit: the jab, or the dash punch out of a run
     if (Math.abs(axis.x) > 0.05) this.face = axis.x > 0 ? 1 : -1;
-    const dash = this.anim === 'run'; this.attacking = true; this.hit = dash ? COMBO.length - 1 : 0; this.ct = 0; this.queued = []; this.key0 = attack; this.h = dash ? RUNATK : COMBO[0]; this.cf = this.h.f[0]; this.anim = 'combo'; this.t = 0; this.still = 0;
+    const dash = this.anim === 'run'; this.attacking = true; this.hit = dash ? -1 : 0; this.streak = 1; this.ct = 0; this.queued = []; this.key0 = attack; this.h = dash ? RUNATK : COMBO[0]; this.cf = this.h.f[0]; this.anim = 'combo'; this.t = 0; this.still = 0;
     this.updateCombo(0, bounds);
   }
   updateCombo(dt, bounds) {
     if (this.charging !== undefined) {             // power punch: hold to charge, release to punch
       if (this.held && this.charging < CHARGE.max) { const c0 = this.charging; this.charging += dt; this.cf = this.charging < CHARGE.coilT ? CHARGE.coil : CHARGE.f; if (c0 < CHARGE.full && this.charging >= CHARGE.full) this.flash = 0.12; return; }
-      this.charging = undefined; this.h = POWER; this.hit = COMBO.length - 1; this.ct = 0; this.queued = []; this.cf = POWER.f[0];   // released: punch
+      this.charging = undefined; this.h = POWER; this.hit = -1; this.streak = (this.streak || 0) + 1; this.ct = 0; this.queued = []; this.cf = POWER.f[0];   // released: punch
       return; }
     if (this.exitT !== undefined) {                 // stepping back to the guard
       this.exitT += dt; const k = Math.floor(this.exitT / COMBO_EXIT), ex = this.h.exit; if (k < ex.length) this.cf = ex[k]; else { this.exitT = undefined; this.attacking = false; this.anim = 'idle'; this.t = 0; this.still = 0; }
@@ -161,8 +167,8 @@ export class Player {
     while (k < h.t.length && t >= h.t[k]) { t -= h.t[k]; k++; }
     this.x = Math.max(bounds.x0, Math.min(bounds.x1, this.x + this.face * h.step * SIZE / total * dt));
     if (k >= h.t.length) {                         // hit finished: chain or back to the guard
-      if (this.queued.length && this.hit < COMBO.length - 1) { const key = this.queued.shift(); this.hit++; this.ct = 0; this.h = this.hit === 2 && key === 'kick' ? KICK : COMBO[this.hit]; this.cf = this.h.f[0]; }
-      else if (h.exit.length) { this.exitT = 0; this.cf = h.exit[0]; } else { this.attacking = false; this.anim = 'idle'; this.t = 0; this.still = 0; }
+      if (this.queued.length) { this.queued.shift(); this.hit = (this.hit + 1) % CHAIN.length; this.ct = 0; this.h = CHAIN[this.hit]; this.cf = this.h.f[0]; this.streak++; }
+      else if (h.exit.length) { this.exitT = 0; this.cf = h.exit[0]; } else { this.attacking = false; this.anim = 'idle'; this.t = 0; this.still = 0; this.streak = 0; }
       return; }
     if (h.f[k] === h.imp && this.cf !== h.imp) { this.shake = h.shake || 0.12; }   // impact: screen shake (main.js)
     this.cf = h.f[k];
@@ -192,22 +198,27 @@ export class Player {
       this.jp = null; this.z = 0; const moving = Math.abs(axis.x) > 0.05 || Math.abs(axis.y) > 0.05;
       if (moving) { this.anim = run ? 'run' : 'walk'; this.t = 0; } else { this.anim = 'idle'; this.t = 0; this.still = 0; } } }   // landing frame leads straight into idle frame 0
   }
-  draw(ctx) {
+  // the frame being shown, for the floor reflection and the rim light (fx.js): image, source cell, where the feet are, scale and facing
+  sprite() {
     const air = this.anim === 'jump' && this.akf !== undefined;   // jump kick: drawn from the combo strip
-    const im = this.img[air ? 'combo' : this.anim]; if (!im || !im.complete) return;
+    const im = this.img[air ? 'combo' : this.anim]; if (!im || !im.complete) return null;
     const f = air ? AIRK.f[this.akf] : this.frame() + (ANIMS[this.anim].first || 0);
-    // soft floor shadow
-    ctx.save(); ctx.translate(this.x, this.y); ctx.scale(1, 0.25);
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 34 * SIZE); g.addColorStop(0, 'rgba(20,30,60,0.32)'); g.addColorStop(1, 'rgba(20,30,60,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 34 * SIZE, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-    ctx.save(); ctx.translate(this.x, this.y - (this.z || 0)); ctx.scale(this.face * S, S);
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     const cw = (!air && ANIMS[this.anim].w) || CELL_W;   // the hurt strip has wider cells
     const ch = this.anim === 'combo' && this.charging !== undefined && this.charging >= CHARGE.coilT ? Math.min(1, this.charging / CHARGE.full) : 0;   // charge level 0..1
     const dx = ch ? (Math.sin(this.charging * 95) > 0 ? 1 : -1) * (0.6 + 1.6 * ch) : 0;   // tremble, stronger as the charge builds
-    ctx.drawImage(im, f * cw, 0, cw, CELL_H, -cw / 2 + dx, -FEET_Y, cw, CELL_H);
     const glow = ch * 0.22 * (0.65 + 0.35 * Math.sin(this.charging * 16)) + (this.flash > 0 ? 0.75 * this.flash / 0.12 : 0);
-    if (glow > 0.01) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, glow); ctx.drawImage(im, f * cw, 0, cw, CELL_H, -cw / 2 + dx, -FEET_Y, cw, CELL_H); }   // power glow: the sprite added onto itself
+    return { im, sx: f * cw, cw, ch: CELL_H, ox: -cw / 2 + dx, oy: -FEET_Y, face: this.face, s: S, x: this.x, y: this.y, z: this.z || 0, glow, charge: ch };
+  }
+  draw(ctx) {
+    const sp = this.sprite(); if (!sp) return;
+    // soft floor shadow (the window light comes from the left, so it lies a little to her right)
+    ctx.save(); ctx.translate(this.x + 4 * SIZE, this.y); ctx.scale(1.12, 0.25);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 34 * SIZE); g.addColorStop(0, 'rgba(20,30,60,0.32)'); g.addColorStop(1, 'rgba(20,30,60,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 34 * SIZE, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.translate(this.x, this.y - sp.z); ctx.scale(this.face * S, S);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(sp.im, sp.sx, 0, sp.cw, CELL_H, sp.ox, -FEET_Y, sp.cw, CELL_H);
+    if (sp.glow > 0.01) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, sp.glow); ctx.drawImage(sp.im, sp.sx, 0, sp.cw, CELL_H, sp.ox, -FEET_Y, sp.cw, CELL_H); }   // power glow: the sprite added onto itself
     ctx.restore();
   }
 }

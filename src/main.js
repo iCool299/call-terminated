@@ -6,10 +6,12 @@ import { Input } from './input.js?v=202612182330';
 import { Level, qualityDepartment } from './level.js?v=202612182330';
 import { Camera } from './camera.js?v=202612182330';
 import { Player } from './player.js?v=202612182330';
+import { Post } from './post.js?v=202612182330';
 
 const { w: W, h: H } = CONFIG.view;
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d', { alpha: false });
+const post = new Post(canvas);                    // the final look: colour grade + vignette in a WebGL shader (falls back to this canvas)
 let k = 1;                                        // device pixels per SCREEN unit (the 640 x 360 logical screen; the canvas renders at display resolution)
 let ppu = 1;                                      // device pixels per WORLD unit = k * camera zoom
 
@@ -33,6 +35,7 @@ function resize() {
   ppu = k * CONFIG.camera.zoom;
   canvas.width = cw; canvas.height = Math.round(H * k);
   ctx.imageSmoothingEnabled = false;
+  post.resize();
 }
 addEventListener('resize', resize); addEventListener('orientationchange', resize); resize();
 
@@ -58,12 +61,15 @@ const level = new Level([qualityDepartment()]);
 const camera = new Camera();
 const player = new Player(450, 430);              // Zee: feet position (world units); the camera follows her
 
-let readoutText = '', showSolids = false, fxOn = true;
+let readoutText = '', showSolids = false, fxOn = new URLSearchParams(location.search).get('fx') !== '0';   // ?fx=0 starts with every effect off
+const setFx = (on) => { fxOn = on; for (const key in level.fx) level.fx[key] = on; post.on = on; level.build(); };
+if (!fxOn) setFx(false);
 addEventListener('keydown', (e) => {
   if (e.key === 'h' || e.key === 'H') player.hurt(false);                                             // H: test a light hit on Zee (until enemies exist)
   if (e.key === 'g' || e.key === 'G') player.hurt(true);                                              // G: test a knockdown
+  if (e.key === 'r' || e.key === 'R') player.hp = player.maxHp;                                         // R: full health again (testing)
   if (e.key === 'b' || e.key === 'B') showSolids = !showSolids;                                         // B: show the solid-object boxes
-  if (e.key === 'n' || e.key === 'N') { fxOn = !fxOn; for (const key in level.fx) level.fx[key] = fxOn; }  // N: finishing effects off / on
+  if (e.key === 'n' || e.key === 'N') setFx(!fxOn);                                                    // N: finishing effects off / on (to compare)
 });
 
 function frame(now) {
@@ -97,6 +103,13 @@ function frame(now) {
     ctx.restore();
   }
   const text = `zee x ${Math.round(player.x)} y ${Math.round(player.y)} ${player.anim} | v${VERSION}`;
+  // shader inputs: how fast the view moves (running smears the screen sides), how long the string of hits is (edge burst), low health
+  const camV = Math.abs(camera.gx - (frame.gx === undefined ? camera.gx : frame.gx)) / Math.max(dt, 1e-3); frame.gx = camera.gx;
+  post.speed += (Math.max(0, Math.min(1, (camV - 200) / 300)) - post.speed) * Math.min(1, dt * 8);
+  const streak = player.anim === 'combo' ? player.streak || 0 : 0;
+  post.burst += (Math.max(0, Math.min(1, (streak - 3) / 9)) * 0.5 - post.burst) * Math.min(1, dt * 5);
+  const hp = player.hp / player.maxHp; post.low = hp < 0.3 ? 1 - hp / 0.3 * 0.7 : 0;
+  post.render();
   if (text !== readoutText) { readoutText = text; $('readout').textContent = text; }
   requestAnimationFrame(frame);
 }
@@ -106,7 +119,7 @@ function frame(now) {
     await Promise.all([level.ready, player.ready]);
     $('loading').remove();
     requestAnimationFrame((t) => { last = t; frame(t); });
-    window.__level = level; window.__camera = camera; window.__input = input; window.__player = player;
+    window.__level = level; window.__post = post; window.__camera = camera; window.__input = input; window.__player = player;
   } catch (err) {
     $('loading').textContent = 'Could not load assets: ' + err.message + ' (run through a local web server)';
   }

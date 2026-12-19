@@ -22,6 +22,7 @@
 //   doorRight is the door to the NEXT room: while it is locked the player cannot pass it; no door (or unlocked) = open.
 import { CONFIG } from './config.js?v=202612182330';
 import { VERSION } from './assets.js?v=202612182330';
+import { drawReflection, drawRim, drawTrail, drawDepth } from './fx.js?v=202612182330';
 
 const C = CONFIG.camera, F = CONFIG.floor;
 export const LAYER_H = 507;                       // layer height in pixels (the view shows 506.25)
@@ -37,7 +38,7 @@ const TRACKS = [
 export class Level {
   constructor(rooms = []) {
     this.rooms = []; this.width = 0; this._pending = [];
-    this.fx = { rays: true, refl: true, ao: true, ambient: true, flare: true };      // finishing effects (key N turns them all off to compare). No blur of any kind: the art stays sharp
+    this.fx = { rays: true, refl: true, ao: true, ambient: true, flare: true, dof: true, glow: true, rim: true, trail: true, depth: true, shine: true, floorLight: true };   // finishing effects (key N or ?fx=0 turns them all off to compare)
     this.tracks = TRACKS.map((t) => ({ ...t, canvas: null, res: 1, smooth: false }));
     for (const r of rooms) this.addRoom(r, false);
     this.build();
@@ -103,8 +104,23 @@ export class Level {
   // draws the props and the given characters (anything with .y and .draw(ctx)) back to front
   drawActors(ctx, actors) {
     const list = [...(this.props || []).map((p) => ({ y: p.base, p })), ...actors.map((a) => ({ y: a.y, a }))].sort((u, v) => u.y - v.y);
+    const time = performance.now() / 1000;
+    if (this.fx.refl) for (const a of actors) { const r = this.roomAt(a.x); if (r.reflect && a.sprite) drawReflection(ctx, a.sprite(), r.reflect, time); }   // the glossy floor mirrors them
     for (const it of list) {
-      if (it.a) { it.a.draw(ctx); continue; }
+      if (it.a) {
+        const a = it.a, sp = a.sprite ? a.sprite() : null, r = this.roomAt(a.x);
+        if (sp) {                                    // motion blur amount: how fast she moves (walk ~0, run ~0.8) + how long the string of hits is
+          const dt = Math.max(1e-3, time - (a._mt || time - 1 / 60)), v = Math.abs(sp.x - (a._mx === undefined ? sp.x : a._mx)) / dt;
+          a._mx = sp.x; a._mt = time; a._v = (a._v || 0) + (v - (a._v || 0)) * 0.25;
+          const streak = a.streak || 0, fight = a.anim === 'combo' ? 0.3 + Math.min(1, Math.max(0, streak - 2) / 10) * 0.7 : 0;
+          a.blur = Math.min(1, Math.max(0, (a._v - 180) / 260) + fight);
+          if (this.fx.trail) drawTrail(ctx, a, sp, a.blur);
+        }
+        a.draw(ctx);
+        if (sp && this.fx.depth) drawDepth(ctx, sp, Math.max(0, Math.min(1, (F.bottom - a.y) / (F.bottom - F.top))));   // further back = a little hazier
+        if (sp && this.fx.rim && r.light) drawRim(ctx, sp, r.light, this.sunAt(a.x));   // window-side light on the figure
+        continue;
+      }
       const p = it.p, im = p.img; if (!im.naturalWidth) continue;
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';      // painted art, drawn once at its own size per frame
       ctx.drawImage(im, p.x - im.naturalWidth * p.scale / 2, p.base - im.naturalHeight * p.scale, im.naturalWidth * p.scale, im.naturalHeight * p.scale);
@@ -118,6 +134,10 @@ export class Level {
   // pixel density of its image art (res = pixels per world unit), so the art is stored exactly as delivered.
   build() {
     this._pending = []; this._loadProps();
+    for (const r of this.rooms) if (r.glass && !r.glass.img) {               // the window glass mask (alpha) for the moving shine
+      const im = new Image(); r.glass.img = im; this._pending.push(new Promise((ok) => { im.onload = ok; im.onerror = ok; }));
+      im.src = r.glass.src + '?v=' + VERSION;
+    }
     for (const t of this.tracks) {
       const arts = this.rooms.map((r) => r.art && r.art[t.id]).filter(Boolean);
       if (!arts.length) { t.canvas = null; continue; }
@@ -131,8 +151,20 @@ export class Level {
       t.canvas = cv; t.view = null;
     }
     this._ready = false;
-    Promise.all(this._pending).then(() => { this._ready = true; });
+    Promise.all(this._pending).then(() => { this._ready = true; this._sunProfile(); });
   }
+  // SUNLIT FLOOR: how bright the floor in the art is along the level (one value per 8 units, 0 = the usual floor, 1 = the brightest patch),
+  // so the rim light on a character is stronger where she stands in the light from the windows
+  _sunProfile() {
+    const t = this.tracks.find((q) => q.id === 'arch' && q.canvas); if (!t) return;
+    const n = Math.ceil(this.width / 8), c = this._canvas(n, 1), x = c.getContext('2d', { willReadFrequently: true });
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    x.drawImage(t.canvas, 0, 400 * t.res, t.canvas.width, 70 * t.res, 0, 0, n, 1);
+    const d = x.getImageData(0, 0, n, 1).data, L = []; for (let i = 0; i < n; i++) L.push(0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]);
+    const sorted = [...L].sort((a, b) => a - b), mid = sorted[n >> 1], hi = sorted[n - 1];
+    this.sun = L.map((v) => Math.max(0, Math.min(1, (v - mid) / Math.max(1, hi - mid))));
+  }
+  sunAt(x) { return this.sun ? this.sun[Math.max(0, Math.min(this.sun.length - 1, Math.round(x / 8)))] : 0; }
 
   // CRISP AT ANY SIZE: the browser would otherwise re-scale the big art every frame with a quality it may lower under load (the background went
   // soft after a while). Instead the art is scaled ONCE to the exact device size of the screen (halving steps + the best filter), and every
@@ -150,17 +182,25 @@ export class Level {
     if (!art || w <= 0) return;
     if (typeof art !== 'function') {                  // final art: an image URL, or { src, scale, x, y, smooth }
       const spec = typeof art === 'string' ? { src: art, scale: 1 } : art;
-      this._pending.push(new Promise((resolve) => {
-        const img = new Image();
-        img.onload = () => {
-          c.save(); c.beginPath(); c.rect(u0, 0, w, LAYER_H); c.clip();
-          c.imageSmoothingEnabled = !!spec.smooth; c.imageSmoothingQuality = 'high';
-          const k = spec.scale || 1;
-          c.drawImage(img, u0 + (spec.x || 0), spec.y || 0, img.width * k, img.height * k);
-          c.restore(); resolve();
-        };
-        img.onerror = () => { console.error('level art failed to load: ' + spec.src); resolve(); };
-        img.src = spec.src.startsWith('data:') ? spec.src : spec.src + '?v=' + VERSION;
+      // overlays: [{ src, x, y, scale, mode, alpha, fx }] drawn over the art in its own pixels (x / y / scale in art pixels; fx = the
+      // this.fx switch that turns it on): the window depth of field and the lamp glow (tools/r01-fx.py)
+      const list = [{ src: spec.src }, ...(spec.overlays || []).filter((o) => !o.fx || this.fx[o.fx])];
+      const load = (src) => new Promise((ok) => {
+        const img = new Image(); img.onload = () => ok(img); img.onerror = () => { console.error('level art failed to load: ' + src); ok(null); };
+        img.src = src.startsWith('data:') ? src : src + '?v=' + VERSION;
+      });
+      this._pending.push(Promise.all(list.map((o) => load(o.src))).then((imgs) => {
+        const img = imgs[0]; if (!img) return;
+        c.save(); c.beginPath(); c.rect(u0, 0, w, LAYER_H); c.clip();
+        c.imageSmoothingEnabled = !!spec.smooth; c.imageSmoothingQuality = 'high';
+        const k = spec.scale || 1;
+        c.drawImage(img, u0 + (spec.x || 0), spec.y || 0, img.width * k, img.height * k);
+        list.slice(1).forEach((o, i) => {
+          const im = imgs[i + 1]; if (!im) return; const f = o.scale || 1;
+          c.globalCompositeOperation = o.mode || 'source-over'; c.globalAlpha = o.alpha === undefined ? 1 : o.alpha; c.imageSmoothingEnabled = true;
+          c.drawImage(im, u0 + (spec.x || 0) + (o.x || 0) * k, (spec.y || 0) + (o.y || 0) * k, im.width * f * k, im.height * f * k);
+        });
+        c.restore();
       }));
       return;
     }
@@ -235,6 +275,46 @@ export class Level {
     return (R._tex = { a: set(0), b: set(1), lo, top, w: W, h: H });
   }
 
+  // WINDOW SHINE: a soft diagonal highlight on the glass that slides along as the view scrolls (a reflection moves against the view)
+  // and drifts slowly, so the windows read as real glass. Only the glass panes get it (room.glass = the panes' alpha mask, from r01_far.webp).
+  _shine(ctx, room, time, camX) {
+    const G = room.glass, im = G.img, w = im.naturalWidth / 2, h = im.naturalHeight / 2;
+    const c = this._shineC || (this._shineC = this._canvas(w, h)), x = c.getContext('2d'); x.clearRect(0, 0, w, h);
+    const ww = w * 2 * G.scale, span = w + h;                                   // world width of the glass, length of one sweep (canvas px)
+    const ph = ((camX * 0.6 + time * 9) / ww * w) % span;
+    for (const [off, wd, a] of [[0, 0.16, 0.5], [0.09, 0.05, 0.9], [0.55, 0.1, 0.35]]) {
+      const p = (ph + off * span) % span - h, g = x.createLinearGradient(p, 0, p + wd * w, -h * 0.5);
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, `rgba(255,255,255,${a})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.save(); x.setTransform(1, 0, -0.55, 1, h * 0.55, 0); x.fillStyle = g; x.fillRect(-w, 0, w * 3, h); x.restore();
+    }
+    x.globalCompositeOperation = 'destination-in'; x.drawImage(im, 0, 0, w, h); x.globalCompositeOperation = 'source-over';
+    ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = 0.22; ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(c, room.x0 + G.x, G.y, ww, h * 2 * G.scale); ctx.restore();
+  }
+  // MOVING FLOOR LIGHT: soft patches of sunlight that drift slowly across the floor, as if clouds pass outside. A tile of soft warm
+  // blobs made once, scrolled with time. room.floorLight = { top, bottom, speed, alpha }
+  _floorLight(ctx, room, time) {
+    const L = room.floorLight;
+    if (!this._sunTile) {
+      const W = 512, H = 96, c = this._canvas(W, H), x = c.getContext('2d'); let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 16; i++) {
+        const cx = rnd() * W, cy = H * (0.3 + rnd() * 0.6), rx = 30 + rnd() * 60;
+        for (const dx of [-W, 0, W]) {                                         // wraps around, so the tile repeats without a seam
+          x.save(); x.translate(cx + dx, cy); x.scale(1, 0.32); const g = x.createRadialGradient(0, 0, 0, 0, 0, rx);
+          g.addColorStop(0, 'rgba(255,236,196,0.55)'); g.addColorStop(1, 'rgba(255,236,196,0)'); x.fillStyle = g; x.beginPath(); x.arc(0, 0, rx, 0, 6.2832); x.fill(); x.restore();
+        }
+      }
+      x.globalCompositeOperation = 'destination-in'; const f = x.createLinearGradient(0, 0, 0, H);     // fades in below the wall line
+      f.addColorStop(0, 'rgba(0,0,0,0)'); f.addColorStop(0.3, 'rgba(0,0,0,1)'); f.addColorStop(1, 'rgba(0,0,0,1)'); x.fillStyle = f; x.fillRect(0, 0, W, H);
+      this._sunTile = c;
+    }
+    const T = this._sunTile, tw = 1100, th = L.bottom - L.top, off = (time * L.speed) % tw;
+    ctx.save(); ctx.beginPath(); ctx.rect(room.x0, L.top, room.width, th); ctx.clip();
+    ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = L.alpha; ctx.imageSmoothingEnabled = true;
+    for (let u = room.x0 - tw + off; u < room.x0 + room.width; u += tw) ctx.drawImage(T, u, L.top, tw, th);
+    ctx.restore();
+  }
+
   // Everything that is BEHIND the characters: soft contact shadows under the furniture, the reflection drifting across the window glass,
   // the glow of the ceiling lights (they flicker now and then) and the monitors (a screensaver). room.ambient = { lamps, monitors, glass }.
   drawAmbient(ctx, time, camX) {
@@ -258,6 +338,8 @@ export class Level {
         }
         ctx.restore();
       }
+      if (this.fx.floorLight && room.floorLight) this._floorLight(ctx, room, time);
+      if (this.fx.shine && room.glass && room.glass.img && room.glass.img.naturalWidth) this._shine(ctx, room, time, camX);
       if (!A || !this.fx.ambient) continue;
       if (A.monitors) A.monitors.forEach((m, i) => {                  // screensaver: a dim blue screen with a little bouncing badge
         const tri = (v, mx) => { const p = ((v % (2 * mx)) + 2 * mx) % (2 * mx); return p < mx ? p : 2 * mx - p; };
@@ -430,9 +512,16 @@ const R01_W = 2677, R01_H = 892, R01_SCALE = 1560 / R01_W;
 export function qualityDepartment() {
   return {
     id: 'R01', name: 'Quality Department', width: 1560, doorRight: { locked: true },
-    art: { arch: { src: 'assets/levels/r01_quality_department.webp', scale: R01_SCALE, y: C.viewH - R01_H * R01_SCALE, smooth: true } },
+    art: { arch: { src: 'assets/levels/r01_quality_department.webp', scale: R01_SCALE, y: C.viewH - R01_H * R01_SCALE, smooth: true,
+      overlays: [   // made by tools/r01-fx.py from the art: the soft view outside the windows (depth of field), the glow of the lamps and the window light
+        { src: 'assets/levels/r01_far.webp', x: 466, y: 166, fx: 'dof' },
+        { src: 'assets/levels/r01_glow.webp', scale: 2, mode: 'screen', alpha: 0.55, fx: 'glow' },
+      ] } },
     // FLOOR: glossy tiles, so the characters get a mirror image under their feet (0 = matte, 1 = mirror).
     reflect: 0.32,
+    // the window panes (mask from tools/r01-fx.py) for the shine that slides over the glass, and the sunlight drifting over the floor
+    glass: { src: 'assets/levels/r01_far.webp', x: 466 * R01_SCALE, y: C.viewH - R01_H * R01_SCALE + 166 * R01_SCALE, scale: R01_SCALE },
+    floorLight: { top: 382, bottom: 506, speed: 9, alpha: 0.2 },
     // SOLID OBJECTS painted into the back wall art (room-local world units; press B in the game to see the boxes). Each box covers the
     // object's footprint plus a little depth (y1 = the front edge). h = height: a person's full jump reaches ~115, so desks, chairs,
     // pots and counters can be jumped over; the pillar, the printer and the tall cabinet cannot.
